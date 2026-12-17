@@ -667,6 +667,10 @@ class MonographCommand
         $this->syncCoverImagesForProcessedMonographs();
         $this->setCurrentVersionsForProcessedMonographs();
 
+        if ($results['successfulRows'] > 0) {
+            $this->rebuildSearchIndex();
+        }
+
         $results['exitCode'] = $results['failedRows'] > 0 ? 1 : 0;
         return $results;
     }
@@ -824,6 +828,16 @@ class MonographCommand
                 }
             }
         }
+    }
+
+    /**
+     * Imported monographs are never published through Repo::publication()->publish(), so OMP does not
+     * index them. Do what tools/rebuildSearchIndex.php does. OMP cannot rebuild a single press, so the
+     * whole site is re-indexed.
+     */
+    private function rebuildSearchIndex(): void
+    {
+        Application::getSubmissionSearchIndex()->rebuildIndex(true);
     }
 
     /**
