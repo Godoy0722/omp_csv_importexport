@@ -117,3 +117,6 @@ msgstr "Missing chapter file \"{$filename}\" for this submission."
 
 msgid "plugins.importexport.csv.invalidChapterContributor"
 msgstr "The chapter contributor \"{$contributor}\" does not match any author in the authors column."
+
+msgid "plugins.importexport.csv.standardize.help"
+msgstr "The import reads each column by its position, so a CSV with extra, missing or reordered columns puts values into the wrong fields. Upload a single monographs or users CSV here and choose its import type. Its columns are put in the order the import expects, missing columns are added empty and unknown columns are removed. The values in each row are not changed."
