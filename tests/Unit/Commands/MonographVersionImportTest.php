@@ -26,6 +26,7 @@ use PKP\submissionFile\SubmissionFile;
 #[CoversClass(MonographCommand::class)]
 class MonographVersionImportTest extends MonographImportTestCase
 {
+    private const LOCALIZED_FIELDS = ['title', 'subtitle', 'abstract', 'coverage', 'copyrightHolder', 'keywords', 'subjects', 'supportingAgencies'];
     private const VERSION_1 = ['versionIdentifier' => 'b', 'version' => '1'];
     private const VERSION_2 = ['versionIdentifier' => 'b', 'version' => '2', 'monographTitle' => 'A Book, second edition', 'authors' => ''];
 
@@ -55,6 +56,97 @@ class MonographVersionImportTest extends MonographImportTestCase
             ->getMany();
 
         return array_values($authors->map(fn ($author) => $author->getGivenName('en'))->all());
+    }
+
+    /** @return array<string,string> The text columns of a row, each value ending in the given suffix */
+    private function texts(string $suffix): array
+    {
+        return [
+            'monographTitle' => "Title {$suffix}", 'monographSubtitle' => "Subtitle {$suffix}", 'monographAbstract' => "<p>Abstract {$suffix}</p>",
+            'coverage' => "Coverage {$suffix}", 'copyrightHolder' => "Holder {$suffix}", 'keywords' => "Keyword {$suffix}",
+            'subjects' => "Subject {$suffix}", 'supportingAgencies' => "Agency {$suffix}",
+        ];
+    }
+
+    /** @return array<string,array> The stored texts by field and locale */
+    private function storedTexts(Publication $publication): array
+    {
+        $texts = [];
+        foreach (self::LOCALIZED_FIELDS as $field) {
+            $texts[$field] = array_map(
+                fn ($value) => is_array($value) ? array_column($value, 'name') : $value,
+                array_filter($publication->getData($field) ?? [])
+            );
+            ksort($texts[$field]);
+        }
+        return $texts;
+    }
+
+    public function testVersionInheritsTheTextsOfEveryLanguage(): void
+    {
+        $this->importSuccessfully([
+            self::VERSION_1 + $this->texts('en'),
+            ['locale' => 'pt_BR'] + self::VERSION_1 + $this->texts('pt'),
+            ['monographTitle' => 'Second edition'] + self::VERSION_2,
+            ['version' => '3', 'monographTitle' => 'Third edition'] + self::VERSION_2,
+        ]);
+
+        [$first, $second, $third] = $this->publications();
+        $expected = $this->storedTexts($first);
+        foreach ($expected as $field => $texts) {
+            $this->assertSame(['en', 'pt_BR'], array_keys($texts), $field);
+        }
+
+        $expected['title']['en'] = 'Second edition';
+        $this->assertSame($expected, $this->storedTexts($second));
+        $expected['title']['en'] = 'Third edition';
+        $this->assertSame($expected, $this->storedTexts($third));
+    }
+
+    public function testVersionReplacesOnlyTheTextsOfItsOwnLanguage(): void
+    {
+        $this->importSuccessfully([
+            self::VERSION_1 + $this->texts('en'),
+            ['locale' => 'pt_BR'] + self::VERSION_1 + $this->texts('pt'),
+            $this->texts('en 2') + self::VERSION_2,
+            ['locale' => 'pt_BR', 'monographTitle' => 'Segunda', 'keywords' => 'Palavra'] + self::VERSION_2,
+        ]);
+
+        [$first, $second] = $this->publications();
+        $expected = $this->storedTexts($first);
+        foreach ($expected as $field => $texts) {
+            $expected[$field]['en'] = str_replace(' en', ' en 2', $texts['en']);
+        }
+        $expected['title']['pt_BR'] = 'Segunda';
+        $expected['keywords']['pt_BR'] = ['Palavra'];
+        $this->assertSame($expected, $this->storedTexts($second));
+    }
+
+    public function testVersionInAnotherLanguageKeepsTheTextsOfTheFirst(): void
+    {
+        $this->importSuccessfully([
+            self::VERSION_1 + $this->texts('en'),
+            ['locale' => 'pt_BR'] + $this->texts('pt') + self::VERSION_2,
+        ]);
+
+        [$first, $second] = array_map($this->storedTexts(...), $this->publications());
+        foreach ($first as $field => $texts) {
+            $this->assertSame($texts['en'], $second[$field]['en'] ?? null, $field);
+            $this->assertStringEndsWith('pt', strip_tags(implode((array) $second[$field]['pt_BR'])), $field);
+        }
+    }
+
+    public function testEmptyFieldsOfAVersionInANewLanguageAreNotFilledWithAnotherLanguage(): void
+    {
+        $this->importSuccessfully([
+            self::VERSION_1 + $this->texts('en'),
+            ['locale' => 'pt_BR', 'monographTitle' => 'Segunda'] + self::VERSION_2,
+        ]);
+
+        [$first, $second] = $this->publications();
+        $expected = $this->storedTexts($first);
+        $expected['title']['pt_BR'] = 'Segunda';
+        $this->assertSame($expected, $this->storedTexts($second));
     }
 
     public function testVersionWithoutFilesInheritsFormatsFilesAndYear(): void

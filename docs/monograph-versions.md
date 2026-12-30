@@ -33,7 +33,7 @@ When you provide these fields in your CSV:
 3. **Required Fields**:
    - **Version 1** must include ALL required fields: `monographTitle`, `authors`, `datePublished`, etc.
    - **Versions > 1** can include only the fields you want to update (partial updates)
-   - Fields not provided in higher versions inherit values from the previous version, including its [formats and files](publication-formats.md#formats-of-a-new-version), chapters, series and volume editors
+   - Fields not provided in higher versions inherit values from the previous version, including its [formats and files](publication-formats.md#formats-of-a-new-version), chapters, series and volume editors. Texts are inherited in every language, so a version row replaces only the texts of its own `locale`. Texts left empty for a language the previous version did not have stay empty in that language
 
 4. **Automatic Current Version**:
    - After import, the latest published version becomes the current one, or the latest version when none is published
