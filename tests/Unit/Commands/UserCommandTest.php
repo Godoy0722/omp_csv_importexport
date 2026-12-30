@@ -9,7 +9,7 @@
  *
  * @class UserCommandTest
  *
- * @brief Email validation of the user import
+ * @brief Email validation and temporary password of the user import
  */
 
 namespace APP\plugins\importexport\csv\tests\Unit\Commands;
@@ -26,11 +26,11 @@ use PKP\userGroup\UserGroup;
 #[CoversClass(UserCommand::class)]
 class UserCommandTest extends MonographImportTestCase
 {
-    private function importUser(string $email, bool $dryMode): array
+    private function importUser(string $email, bool $dryMode, string $tempPassword = ''): array
     {
         $locale = $this->press->getPrimaryLocale();
         $role = UserGroup::withContextIds([$this->press->getId()])->withRoleIds([Role::ROLE_ID_AUTHOR])->first()->name[$locale];
-        $row = ['pressPath' => $this->press->getPath(), 'firstname' => 'Ana', 'lastname' => 'Silva', 'email' => $email, 'country' => 'BR', 'roles' => $role];
+        $row = ['pressPath' => $this->press->getPath(), 'firstname' => 'Ana', 'lastname' => 'Silva', 'email' => $email, 'country' => 'BR', 'tempPassword' => $tempPassword, 'roles' => $role];
 
         $csv = fopen("{$this->sourceDir}/users.csv", 'w');
         fputcsv($csv, RequiredUserHeaders::$userHeaders, escape: '');
@@ -69,5 +69,31 @@ class UserCommandTest extends MonographImportTestCase
 
         $this->assertSame(0, $this->importUser($email, false)['failedRows']);
         $this->assertNotNull(Repo::user()->getByEmail($email));
+    }
+
+    #[DataProvider('emptyTempPasswords')]
+    public function testNewUserWithoutTempPasswordGetsAGeneratedOne(string $tempPassword): void
+    {
+        $email = 'ana.' . bin2hex(random_bytes(6)) . '@example.org';
+
+        $this->assertSame(0, $this->importUser($email, false, $tempPassword)['failedRows']);
+
+        $user = Repo::user()->getByEmail($email);
+        $this->assertNotEmpty($user->getPassword());
+        $this->assertFalse(password_verify('', $user->getPassword()), 'The account was created with a blank password.');
+        $this->assertTrue((bool) $user->getMustChangePassword());
+    }
+
+    public static function emptyTempPasswords(): array
+    {
+        return ['empty' => [''], 'only spaces' => ['   ']];
+    }
+
+    public function testNewUserKeepsTheTempPasswordOfTheCsv(): void
+    {
+        $email = 'ana.' . bin2hex(random_bytes(6)) . '@example.org';
+
+        $this->assertSame(0, $this->importUser($email, false, 'temppassword123')['failedRows']);
+        $this->assertTrue(password_verify('temppassword123', Repo::user()->getByEmail($email)->getPassword()));
     }
 }
