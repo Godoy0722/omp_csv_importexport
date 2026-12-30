@@ -11,8 +11,8 @@
  *
  * @ingroup plugins_importexport_csv
  *
- * @brief Processes the chapter data (title, subtitle, abstract, files, and
- * contributors) into the database.
+ * @brief Processes the chapter data (title, pages, subtitle, abstract, files,
+ * and contributors) into the database.
  */
 
 namespace APP\plugins\importexport\csv\classes\processors;
@@ -24,11 +24,9 @@ use APP\plugins\importexport\csv\classes\cachedAttributes\CachedEntities;
 use APP\plugins\importexport\csv\shared\exceptions\RowValidationException;
 use APP\plugins\importexport\csv\shared\processors\AuthorsProcessor;
 use APP\publication\Publication;
-use APP\submissionFile\DAO;
 use PKP\file\FileManager;
 use PKP\services\PKPFileService;
 use PKP\submissionFile\SubmissionFile;
-use PKP\user\User;
 
 class ChaptersProcessor
 {
@@ -36,7 +34,7 @@ class ChaptersProcessor
      * Processes chapter data for a CSV row.
      *
      * All chapter columns are positional lists: one row can define several
-     * chapters, and chapterSubtitle/chapterAbstract/chapterFiles entries land
+     * chapters, and chapterPages/chapterSubtitle/chapterAbstract/chapterFiles entries land
      * on the chapter at the same position. chapterContributors groups chapters
      * on `#`. Every field other than chapterTitle requires a chapterTitle on
      * the same position (enforced by validateChapterFields).
@@ -48,23 +46,16 @@ class ChaptersProcessor
      *
      * @param array $fileContext File handling dependencies:
      *        fileManager, fileService, submissionId, pressId, genreId, user,
-     *        locale, format
+     *        locale, format, year
      * @param bool $isExtraLocale Whether the row adds a locale to an already imported publication
      */
     public static function process(object $data, Publication $publication, string $sourceDir, bool $dryMode, array $fileContext, bool $isExtraLocale = false): ?Chapter
     {
-        $chapterTitle = trim((string) ($data->chapterTitle ?? ''));
-        $chapterSubtitle = trim((string) ($data->chapterSubtitle ?? ''));
-        $chapterAbstract = trim((string) ($data->chapterAbstract ?? ''));
-        $chapterFiles = trim((string) ($data->chapterFiles ?? ''));
-        $chapterContributors = trim((string) ($data->chapterContributors ?? ''));
-
-        if ($chapterTitle === '' && $chapterSubtitle === '' && $chapterAbstract === ''
-            && $chapterFiles === '' && $chapterContributors === '') {
+        if (!static::hasChapterData($data)) {
             return null;
         }
 
-        [$titles, $subtitles, $abstracts, $files, $contributorGroups] = static::parseChapterData($data);
+        [$titles, $subtitles, $abstracts, $files, $contributorGroups, $pages] = static::parseChapterData($data);
 
         $chapterDao = CachedDaos::getChapterDao();
         $lastChapter = null;
@@ -101,6 +92,11 @@ class ChaptersProcessor
                 $needsUpdate = true;
             }
 
+            if (($pages[$index] ?? '') !== '') {
+                $chapter->setPages($pages[$index]);
+                $needsUpdate = true;
+            }
+
             $abstract = $abstracts[$index] ?? '';
             if ($isNewChapter) {
                 // Chapter::getAbstract() has a strict string|array return type, so a
@@ -117,7 +113,7 @@ class ChaptersProcessor
             }
 
             if (!$dryMode && ($files[$index] ?? '') !== '') {
-                static::processChapterFiles($files[$index], $chapter, $sourceDir, $fileContext);
+                static::processChapterFiles($files[$index], $chapter, $publication, $sourceDir, $fileContext);
             }
 
             if (!empty($contributorGroups[$index])) {
@@ -128,6 +124,72 @@ class ChaptersProcessor
         }
 
         return $lastChapter;
+    }
+
+    /** Whether the row fills any chapter column. */
+    public static function hasChapterData(object $data): bool
+    {
+        foreach (['chapterTitle', 'chapterPages', 'chapterSubtitle', 'chapterAbstract', 'chapterFiles', 'chapterContributors'] as $field) {
+            if (trim((string) ($data->{$field} ?? '')) !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Copies the chapters of a publication to a new version of it, as OMP does when an editor creates a version:
+     * with their contributors and files.
+     *
+     * @param array<int,int> $formatIds New format IDs keyed by the format they copy. A chapter file whose format was
+     *        not copied goes to the new version's format for its type.
+     * @param array $fileContext See process().
+     */
+    public static function cloneChapters(Publication $basePublication, Publication $newPublication, array $formatIds, array $fileContext): void
+    {
+        $chapterDao = CachedDaos::getChapterDao();
+        $chapters = $chapterDao->getByPublicationId($basePublication->getId())->toArray();
+        if (!$chapters) {
+            return;
+        }
+
+        $authorIds = AuthorMatcher::match($basePublication, $newPublication);
+        foreach ($chapters as $chapter) {
+            $newChapter = clone $chapter;
+            $newChapter->setData('id', null);
+            $newChapter->setData('publicationId', $newPublication->getId());
+            $newChapterId = $chapterDao->insertChapter($newChapter);
+
+            static::cloneChapterContributors($chapter, $basePublication, $newChapterId, $authorIds);
+
+            foreach (static::getChapterFiles($chapter, $basePublication) as $file) {
+                $formatId = $formatIds[$file->getData('assocId')] ?? PublicationFormatProcessor::findOrCreateFormatFor(
+                    $file->getData('path'),
+                    $newPublication,
+                    $fileContext['genreId'],
+                    $fileContext['locale'],
+                    $fileContext['year']
+                );
+                PublicationFormatProcessor::cloneSubmissionFile($file, $formatId, $newChapterId);
+            }
+        }
+    }
+
+    /** @param array<int,int> $authorIds Author IDs of the new version keyed by the author they match. Others are left out. */
+    private static function cloneChapterContributors(Chapter $chapter, Publication $basePublication, int $newChapterId, array $authorIds): void
+    {
+        $contributors = Repo::author()->getCollector()
+            ->filterByChapterId($chapter->getId())
+            ->filterByPublicationIds([$basePublication->getId()])
+            ->getMany();
+
+        $sequence = 0;
+        foreach ($contributors as $contributor) {
+            if (isset($authorIds[$contributor->getId()])) {
+                Repo::author()->addToChapter($authorIds[$contributor->getId()], $newChapterId, false, $sequence++);
+            }
+        }
     }
 
     /**
@@ -162,40 +224,29 @@ class ChaptersProcessor
     }
 
     /**
-     * Adds each semicolon-separated file to the submission as a proof file
-     * and associates all of them with the chapter.
+     * Adds each comma-separated file to the publication format of its type and assigns it to the chapter.
+     * OMP only offers readers the files of a format. A file the chapter already has, by name, is not added again.
      *
      * @param array $fileContext See process().
      */
-    public static function processChapterFiles(string $chapterFiles, Chapter $chapter, string $sourceDir, array $fileContext): void
+    public static function processChapterFiles(string $chapterFiles, Chapter $chapter, Publication $publication, string $sourceDir, array $fileContext): void
     {
         /** @var FileManager $fileManager */
         $fileManager = $fileContext['fileManager'];
         /** @var PKPFileService $fileService */
         $fileService = $fileContext['fileService'];
-        /** @var User $user */
-        $user = $fileContext['user'];
-        $submissionId = $fileContext['submissionId'];
-        $pressId = $fileContext['pressId'];
-        $genreId = $fileContext['genreId'];
-        $locale = $fileContext['locale'];
-        $format = $fileContext['format'];
 
         $filenames = array_filter(
             array_map('trim', explode(',', $chapterFiles)),
-            fn(string $filename) => $filename !== ''
+            fn (string $filename) => $filename !== ''
         );
+        $submissionDir = sprintf($fileContext['format'], $fileContext['pressId'], $fileContext['submissionId']);
 
-        $chapterFileIds = [];
-        foreach ($filenames as $filename) {
-            $filePath = "{$sourceDir}/{$filename}";
-            $extension = $fileManager->parseFileExtension($filename);
-            $submissionDir = sprintf($format, $pressId, $submissionId);
-
+        foreach (array_diff($filenames, static::getChapterFileNames($chapter, $publication)) as $filename) {
             try {
                 $fileId = $fileService->add(
-                    $filePath,
-                    $submissionDir . '/' . uniqid() . '.' . $extension
+                    "{$sourceDir}/{$filename}",
+                    $submissionDir . '/' . uniqid() . '.' . $fileManager->parseFileExtension($filename)
                 );
             } catch (\Exception $e) {
                 throw new RowValidationException(__('plugins.importexport.csv.errorWhileSavingChapterFile', [
@@ -204,26 +255,50 @@ class ChaptersProcessor
                 ]));
             }
 
-            $submissionFile = Repo::submissionFile()->newDataObject();
-            $submissionFile->setData('submissionId', $submissionId);
-            $submissionFile->setData('uploaderUserId', $user->getId());
-                $submissionFile->setData('genreId', $genreId);
-            $submissionFile->setData('fileStage', SubmissionFile::SUBMISSION_FILE_PRODUCTION_READY);
-            $submissionFile->setData('mimetype', $fileManager->getDocumentType($filename) ?? 'application/octet-stream');
-            $submissionFile->setData('fileId', $fileId);
-            $submissionFile->setData('name', $filename, $locale);
-            $submissionFile->setDirectSalesPrice(0);
-            $submissionFile->setSalesType('openAccess');
-            $submissionFile->setData('viewable', true);
+            PublicationFormatProcessor::createSubmissionFile(
+                $fileContext['submissionId'],
+                PublicationFormatProcessor::findOrCreateFormatFor(
+                    $filename,
+                    $publication,
+                    $fileContext['genreId'],
+                    $fileContext['locale'],
+                    $fileContext['year']
+                ),
+                $fileId,
+                $fileContext['genreId'],
+                $fileContext['locale'],
+                $fileContext['user'],
+                $filename,
+                $fileManager->getDocumentType($filename) ?? 'application/octet-stream',
+                null,
+                $chapter->getId()
+            );
+        }
+    }
 
-            Repo::submissionFile()->add($submissionFile);
+    /** @return SubmissionFile[] */
+    private static function getChapterFiles(Chapter $chapter, Publication $publication): array
+    {
+        $formatIds = array_map(
+            fn ($format) => $format->getId(),
+            array_values(CachedDaos::getPublicationFormatDao()->getByPublicationId($publication->getId()))
+        );
 
-            $chapterFileIds[] = $submissionFile->getId();
+        return array_filter(
+            PublicationFormatProcessor::getFormatFiles($publication, $formatIds),
+            fn (SubmissionFile $file) => (int) $file->getData('chapterId') === $chapter->getId()
+        );
+    }
+
+    /** @return string[] Names, in every locale, of the files the chapter already has */
+    private static function getChapterFileNames(Chapter $chapter, Publication $publication): array
+    {
+        $names = [];
+        foreach (static::getChapterFiles($chapter, $publication) as $file) {
+            array_push($names, ...array_values((array) $file->getData('name')));
         }
 
-        /** @var DAO $submissionFileDao */
-        $submissionFileDao = Repo::submissionFile()->dao;
-        $submissionFileDao->updateChapterFiles($chapterFileIds, $chapter->getId());
+        return $names;
     }
 
     /**
@@ -254,7 +329,7 @@ class ChaptersProcessor
     }
 
     /**
-     * Splits the five chapter columns into positional lists. Empty positions are
+     * Splits the chapter columns into positional lists. Empty positions are
      * kept so entries land on the chapter at the same position.
      *
      * Contributor groups are split on `#` (one group per chapter), and each group
@@ -268,6 +343,7 @@ class ChaptersProcessor
         $subtitles = array_map('trim', explode(';', (string) ($data->chapterSubtitle ?? '')));
         $abstracts = array_map('trim', explode(';', (string) ($data->chapterAbstract ?? '')));
         $files = array_map('trim', explode(';', (string) ($data->chapterFiles ?? '')));
+        $pages = array_map('trim', explode(';', (string) ($data->chapterPages ?? '')));
 
         $groups = AuthorsProcessor::splitRespectingQuotes((string) ($data->chapterContributors ?? ''), '#');
         $contributorGroups = array_map(
@@ -278,6 +354,6 @@ class ChaptersProcessor
             $groups
         );
 
-        return [$titles, $subtitles, $abstracts, $files, $contributorGroups];
+        return [$titles, $subtitles, $abstracts, $files, $contributorGroups, $pages];
     }
 }

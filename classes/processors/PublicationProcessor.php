@@ -32,7 +32,7 @@ class PublicationProcessor extends SharedPublicationProcessor
         'copyrightHolder' => 'copyrightHolder',
     ];
 
-    private const NON_LOCALIZED_FIELDS = ['copyrightYear', 'licenseUrl'];
+    private const NON_LOCALIZED_FIELDS = ['copyrightYear', 'licenseUrl', 'seriesPosition'];
 
     /**
      * Create a temporary Publication without association with Submission.
@@ -67,6 +67,10 @@ class PublicationProcessor extends SharedPublicationProcessor
 
         if (!empty($data->coverage)) {
             $submissionPublication->setData('coverage', $data->coverage, $data->locale);
+        }
+
+        if (!empty($data->seriesPosition)) {
+            $submissionPublication->setData('seriesPosition', $data->seriesPosition);
         }
 
         $oldPublication = Repo::publication()->get($submissionPublication->getId());

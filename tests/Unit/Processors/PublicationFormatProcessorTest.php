@@ -50,7 +50,7 @@ class PublicationFormatProcessorTest extends BaseTestCase
         $dao->shouldReceive('updateObject')->never();
         CachedDaos::$cachedDaos['PublicationFormatDAO'] = $dao;
 
-        $this->assertSame(7, PublicationFormatProcessor::createPublicationFormat(3));
+        $this->assertSame(7, PublicationFormatProcessor::createPublicationFormat(3, 'PDF', 'en'));
         $this->assertSame(3, $format->getData('publicationId'));
     }
 

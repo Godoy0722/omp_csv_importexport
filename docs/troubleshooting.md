@@ -1,6 +1,6 @@
 # Troubleshooting
 
-[← Prev: Dry Mode](dry-mode.md) | [README](../README.md)
+[← Prev: Dry Mode](dry-mode.md) | [README](../README.md) | [Next: Invalid Row Messages →](invalid-row-messages.md)
 
 ## Common Issues and Solutions
 
@@ -26,7 +26,7 @@
    - Error: `Row doesn't contain all fields` or `Verify the required fields for this row`
    - Solution:
      - Check that all columns are present in the CSV header, including the non-required ones. It's ok for the non-required columns to be empty as long as the header is present.
-     - Ensure all rows have the same number of fields as the header (29 columns for monographs, 11 for users)
+     - Ensure all rows have the same number of fields as the header (47 columns for monographs, 11 for users). The **Standardize CSV** tab fixes the columns for you
      - Verify there are no empty lines in the CSV file
      - Check for proper CSV escaping of fields containing commas or quotes
      - Some software may change the UTF encoding or interfere with the separators in the sample CSV, which may result in this error. Editing the CSV in Excel or Google Sheets seems to be less error-prone.
@@ -120,4 +120,4 @@
 - For large imports, monitor server resources as the process may be memory-intensive
 - When importing via web interface, ensure PHP `upload_max_filesize` and `post_max_size` are sufficient for your ZIP files
 
-[← Prev: Dry Mode](dry-mode.md) | [README](../README.md)
+[← Prev: Dry Mode](dry-mode.md) | [README](../README.md) | [Next: Invalid Row Messages →](invalid-row-messages.md)

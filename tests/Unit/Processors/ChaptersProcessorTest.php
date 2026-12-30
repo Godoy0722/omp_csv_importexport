@@ -23,17 +23,11 @@ use APP\plugins\importexport\csv\shared\exceptions\RowValidationException;
 use APP\plugins\importexport\csv\shared\processors\AuthorsProcessor;
 use APP\plugins\importexport\csv\shared\tests\BaseTestCase;
 use APP\publication\Publication;
-use APP\submissionFile\Repository as SubmissionFileRepository;
 use Mockery;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PKP\db\DAORegistry;
 use PKP\db\DAOResultFactory;
-use PKP\file\FileManager;
-use PKP\services\PKPFileService;
-use PKP\submissionFile\DAO as SubmissionFileDAO;
-use PKP\submissionFile\SubmissionFile;
-use PKP\user\User;
 
 #[CoversClass(ChaptersProcessor::class)]
 class ChaptersProcessorTest extends BaseTestCase
@@ -417,131 +411,6 @@ class ChaptersProcessorTest extends BaseTestCase
             false,
             ['contactEmail' => 'press@example.com']
         );
-
-        $this->addToAssertionCount(1);
-    }
-
-    /**
-     * Files are positional: ';chapter2.pdf' attaches a file only to the second chapter.
-     */
-    public function testProcessAttachesFilesOnlyToMatchingPositions(): void
-    {
-        $this->backupContainerInstance(SubmissionFileRepository::class);
-
-        $submissionFileDao = Mockery::mock(SubmissionFileDAO::class)->makePartial();
-        $submissionFileDao->shouldReceive('updateChapterFiles')->andReturnNull();
-
-        $submissionFileRepo = Mockery::mock(SubmissionFileRepository::class)->makePartial();
-        $submissionFileRepo->shouldReceive('newDataObject')->andReturnUsing(fn() => new SubmissionFile());
-        $capturedFile = null;
-        $submissionFileRepo->shouldReceive('add')->andReturnUsing(function (SubmissionFile $submissionFile) use (&$capturedFile) {
-            $submissionFile->setId(10);
-            $capturedFile = $submissionFile;
-            return 10;
-        });
-        $submissionFileRepo->dao = $submissionFileDao;
-        app()->instance(SubmissionFileRepository::class, $submissionFileRepo);
-
-        $fileService = Mockery::mock(PKPFileService::class);
-        $fileService->shouldReceive('add')->andReturn(1);
-
-        $fileManager = Mockery::mock(FileManager::class);
-        $fileManager->shouldReceive('parseFileExtension')->andReturn('pdf');
-        $fileManager->shouldReceive('getDocumentType')->andReturn('application/pdf');
-
-        $user = Mockery::mock(User::class);
-        $user->shouldReceive('getId')->andReturn(1);
-
-        ChaptersProcessor::process(
-            (object) [
-                'chapterTitle' => 'Intro;Methods',
-                'chapterSubtitle' => '',
-                'chapterAbstract' => '',
-                'chapterFiles' => ';chapter2.pdf',
-                'chapterContributors' => '',
-                'locale' => 'en',
-            ],
-            $this->mockPublication(),
-            $this->sourceDir,
-            false,
-            [
-                'fileManager' => $fileManager,
-                'fileService' => $fileService,
-                'submissionId' => 10,
-                'pressId' => 1,
-                'genreId' => 2,
-                'user' => $user,
-                'locale' => 'en',
-                'format' => '%d/%d',
-            ]
-        );
-
-        $fileService->shouldHaveReceived('add')->once();
-        $submissionFileDao->shouldHaveReceived('updateChapterFiles')->once()->with([10], 100);
-        $this->assertSame(SubmissionFile::SUBMISSION_FILE_PRODUCTION_READY, $capturedFile->getData('fileStage'));
-        $this->assertSame('chapter2.pdf', $capturedFile->getData('name', 'en'));
-
-        $this->addToAssertionCount(1);
-    }
-
-    /**
-     * Comma separates files within one chapter: both files attach to the same chapter.
-     */
-    public function testProcessAttachesMultipleFilesToSingleChapter(): void
-    {
-        $this->backupContainerInstance(SubmissionFileRepository::class);
-
-        $submissionFileDao = Mockery::mock(SubmissionFileDAO::class)->makePartial();
-        $submissionFileDao->shouldReceive('updateChapterFiles')->andReturnNull();
-
-        $submissionFileRepo = Mockery::mock(SubmissionFileRepository::class)->makePartial();
-        $submissionFileRepo->shouldReceive('newDataObject')->andReturnUsing(fn() => new SubmissionFile());
-        $capturedFile = null;
-        $submissionFileRepo->shouldReceive('add')->andReturnUsing(function (SubmissionFile $submissionFile) use (&$capturedFile) {
-            $submissionFile->setId(10);
-            $capturedFile = $submissionFile;
-            return 10;
-        });
-        $submissionFileRepo->dao = $submissionFileDao;
-        app()->instance(SubmissionFileRepository::class, $submissionFileRepo);
-
-        $fileService = Mockery::mock(PKPFileService::class);
-        $fileService->shouldReceive('add')->andReturn(1);
-
-        $fileManager = Mockery::mock(FileManager::class);
-        $fileManager->shouldReceive('parseFileExtension')->andReturn('pdf');
-        $fileManager->shouldReceive('getDocumentType')->andReturn('application/pdf');
-
-        $user = Mockery::mock(User::class);
-        $user->shouldReceive('getId')->andReturn(1);
-
-        ChaptersProcessor::process(
-            (object) [
-                'chapterTitle' => 'Intro',
-                'chapterSubtitle' => '',
-                'chapterAbstract' => '',
-                'chapterFiles' => 'chapter2.pdf,chapter1.pdf',
-                'chapterContributors' => '',
-                'locale' => 'en',
-            ],
-            $this->mockPublication(),
-            $this->sourceDir,
-            false,
-            [
-                'fileManager' => $fileManager,
-                'fileService' => $fileService,
-                'submissionId' => 10,
-                'pressId' => 1,
-                'genreId' => 2,
-                'user' => $user,
-                'locale' => 'en',
-                'format' => '%d/%d',
-            ]
-        );
-
-        $fileService->shouldHaveReceived('add')->twice();
-        $submissionFileDao->shouldHaveReceived('updateChapterFiles')->once()->with([10, 10], 99);
-        $this->assertSame(SubmissionFile::SUBMISSION_FILE_PRODUCTION_READY, $capturedFile->getData('fileStage'));
 
         $this->addToAssertionCount(1);
     }

@@ -38,6 +38,9 @@ class CachedEntities extends SharedCachedEntities
     /** @var array<int,array<string,int>> Enabled dependent genre IDs per press, keyed by genre key in display order */
     static array $dependentGenreIds = [];
 
+    /** @var array<int,int|null> First enabled supplementary genre ID per press */
+    static array $supplementaryGenreIds = [];
+
     /** File extensions whose dependent files get the Style genre; every other dependent file gets Image */
     private const STYLE_EXTENSIONS = ['css', 'woff', 'woff2', 'ttf', 'otf', 'eot'];
 
@@ -50,6 +53,7 @@ class CachedEntities extends SharedCachedEntities
         static::$existingDoisByPress = [];
         static::$chapters = [];
         static::$dependentGenreIds = [];
+        static::$supplementaryGenreIds = [];
     }
 
     /**
@@ -74,6 +78,17 @@ class CachedEntities extends SharedCachedEntities
         $genreKey = in_array($extension, self::STYLE_EXTENSIONS, true) ? 'STYLE' : 'IMAGE';
 
         return $genreIds[$genreKey] ?? (reset($genreIds) ?: null);
+    }
+
+    /** Retrieves the first enabled supplementary genre of the press, or null when it has none. */
+    public static function getCachedSupplementaryGenreId(int $pressId): ?int
+    {
+        if (!array_key_exists($pressId, static::$supplementaryGenreIds)) {
+            $genreDao = DAORegistry::getDAO('GenreDAO'); /** @var GenreDAO $genreDao */
+            static::$supplementaryGenreIds[$pressId] = $genreDao->getBySupplementaryAndContextId(true, $pressId)->next()?->getId();
+        }
+
+        return static::$supplementaryGenreIds[$pressId];
     }
 
     /**

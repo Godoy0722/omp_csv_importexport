@@ -80,13 +80,13 @@ msgid "plugins.importexport.csv.form.importType.monographs"
 msgstr "Monographs"
 
 msgid "plugins.importexport.csv.form.zipHelp"
-msgstr "<b>Monographs:</b> Upload a single monographs CSV, or a ZIP that contains the CSV file(s) and the files they reference. The ZIP must have one of these two layouts:<br><br><b>Option 1 — Everything at the top level:</b> the CSV files and their assets (PDFs, images and other files) sit directly at the top level of the ZIP.<br><br><b>Option 2 — Everything in one folder:</b> the CSV files and their assets sit inside exactly one top-level folder.<br><br>Any other layout (CSV files nested deeper, or spread over several top-level folders) is rejected. <em>__MACOSX</em> and folders whose names start with a dot are ignored. The file path you write in each CSV column must match where the file sits relative to the CSV (e.g., <em>galleys/monograph.pdf</em>). Files named <em>invalid_*.csv</em> are reserved for error output and are skipped during import. <a href=\"https://github.com/Godoy0722/omp_csv_importexport/blob/stable-3_5_0/docs/csv-format.md#import-file-structure\" target=\"_blank\" rel=\"noopener noreferrer\">Click here to see the import file structure</a>."
+msgstr "Upload a single monographs CSV, or a ZIP that contains the CSV file(s) and the files they reference. The ZIP must have one of these two layouts:<br><br><b>Option 1 — Everything at the top level:</b> the CSV files and their assets (PDFs, images and other files) sit directly at the top level of the ZIP.<br><br><b>Option 2 — Everything in one folder:</b> the CSV files and their assets sit inside exactly one top-level folder.<br><br>Any other layout (CSV files nested deeper, or spread over several top-level folders) is rejected. <em>__MACOSX</em> and folders whose names start with a dot are ignored. The file path you write in each CSV column must match where the file sits relative to the CSV (e.g., <em>galleys/monograph.pdf</em>). Files named <em>invalid_*.csv</em> are reserved for error output and are skipped during import. <a href=\"https://github.com/Godoy0722/omp_csv_importexport/blob/stable-3_5_0/docs/csv-format.md#import-file-structure\" target=\"_blank\" rel=\"noopener noreferrer\">Click here to see the import file structure</a>."
 
 msgid "plugins.importexport.csv.form.examplesHelp"
 msgstr "<b>Need an example?</b> You can view and download ready-to-use sample CSV files here: <a href=\"https://github.com/Godoy0722/omp_csv_importexport/tree/stable-3_5_0/examples/monographs\" target=\"_blank\" rel=\"noopener noreferrer\">CSV examples</a>."
 
 msgid "plugins.importexport.csv.form.userImportHelp"
-msgstr "<b>Users:</b> Upload a single users CSV, or a ZIP when you have more than one file. Your CSV file should include columns such as pressPath, firstname, lastname, email, roles, and optional fields like affiliation, country, username, tempPassword, reviewInterests, and orcid. Enable the welcome email option to automatically notify new users of their account creation. <a href=\"https://github.com/Godoy0722/omp_csv_importexport/blob/stable-3_5_0/docs/csv-format.md#users-csv-format\" target=\"_blank\" rel=\"noopener noreferrer\">Click here to see how to fill the CSV file</a>."
+msgstr "Upload a single users CSV, or a ZIP when you have more than one file. Your CSV file should include columns such as pressPath, firstname, lastname, email, roles, and optional fields like affiliation, country, username, tempPassword, reviewInterests, and orcid. Enable the welcome email option to automatically notify new users of their account creation. <a href=\"https://github.com/Godoy0722/omp_csv_importexport/blob/stable-3_5_0/docs/csv-format.md#users-csv-format\" target=\"_blank\" rel=\"noopener noreferrer\">Click here to see how to fill the CSV file</a>."
 
 msgid "plugins.importexport.csv.form.usersExamplesHelp"
 msgstr "<b>Need an example?</b> You can view and download ready-to-use sample user CSV files here: <a href=\"https://github.com/Godoy0722/omp_csv_importexport/tree/stable-3_5_0/examples/users\" target=\"_blank\" rel=\"noopener noreferrer\">CSV examples for users</a>."
@@ -120,3 +120,48 @@ msgstr "The chapter contributor \"{$contributor}\" does not match any author in 
 
 msgid "plugins.importexport.csv.standardize.help"
 msgstr "The import reads each column by its position, so a CSV with extra, missing or reordered columns puts values into the wrong fields. Upload a single monographs or users CSV here and choose its import type. Its columns are put in the order the import expects, missing columns are added empty and unknown columns are removed. The values in each row are not changed."
+
+msgid "plugins.importexport.csv.doiUrlFile.created"
+msgstr "DOI URL file created: {$filePath}. It lists {$count} DOI(s), each with the URL of the monograph it belongs to."
+
+msgid "plugins.importexport.csv.doiUrlFile.downloaded"
+msgstr "The DOI URL file {$fileName} was downloaded. It lists {$count} DOI(s), each with the URL of the monograph it belongs to."
+
+msgid "plugins.importexport.csv.doiUrlFile.none"
+msgstr "No DOI URL file was created, because none of the imported monographs has a DOI."
+
+msgid "plugins.importexport.csv.doiUrlFile.notWritable"
+msgstr "The DOI URL file could not be created, because the directory {$directory} is not writable."
+
+msgid "plugins.importexport.csv.doiUrlFile.dryMode"
+msgstr "A real import will create a DOI URL file in {$directory}. It will list {$count} DOI(s), each with the URL of the monograph it belongs to."
+
+msgid "plugins.importexport.csv.doiUrlFile.dryModeDownload"
+msgstr "A real import will also download a DOI URL file. It will list {$count} DOI(s), each with the URL of the monograph it belongs to."
+
+msgid "plugins.importexport.csv.doiUrlFile.dryModeNone"
+msgstr "A real import will not create a DOI URL file, because none of the monographs that would be imported has a DOI."
+
+msgid "plugins.importexport.csv.fileValuesCountMismatch"
+msgstr "{$filesField} has {$fileCount} files, but {$field} has {$valueCount} values. Give one value per file, separated by \";\"."
+
+msgid "plugins.importexport.csv.emptyListPosition"
+msgstr "{$field} is empty at position {$position}."
+
+msgid "plugins.importexport.csv.seriesPathMismatch"
+msgstr "The seriesPath \"{$seriesPath}\" is not the series of this monograph, \"{$monographSeriesPath}\". A row that adds a language cannot move the monograph to another series."
+
+msgid "plugins.importexport.csv.seriesFieldWithoutSeries"
+msgstr "{$field} has a value, but the monograph has no series. Fill in seriesTitle or seriesPath."
+
+msgid "plugins.importexport.csv.invalidSeriesCoverImage"
+msgstr "The series cover image \"{$filename}\" is not a JPG, PNG or GIF image."
+
+msgid "plugins.importexport.csv.errorWhileSavingSeriesCoverImage"
+msgstr "The series cover image \"{$filename}\" could not be saved."
+
+msgid "plugins.importexport.csv.volumeEditorsWithoutEditedVolume"
+msgstr "volumeEditors has a value, but the monograph is not an edited volume. Set isEditedVolume to 1."
+
+msgid "plugins.importexport.csv.invalidVolumeEditor"
+msgstr "The volume editor \"{$editor}\" does not match any author in the authors column."

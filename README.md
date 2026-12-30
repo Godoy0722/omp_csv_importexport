@@ -34,11 +34,12 @@ See [CLI Usage](docs/cli-usage.md) for parameter details and examples.
 - [Publication Formats](docs/publication-formats.md) — ONIX-compliant Publication Format defaults
 - [Dry Mode](docs/dry-mode.md) — validate CSVs without persisting
 - [Troubleshooting](docs/troubleshooting.md) — common errors and fixes
+- [Invalid Row Messages](docs/invalid-row-messages.md) — every reason a row can be rejected, and how to fix it
 
 ## Important Notes
 
 > - The user obtained through the username will be the same one assigned to the submission files. It's also recommended that a dedicated importUser is created for this purpose with the Author role so that it's separate from existing Press Manager and editor user accounts.
-> - The last CLI attribute must be the path to the CSV file, and not directly the CSV file itself.
+> - The last CLI attribute must be the path to the directory with the CSV files, and not the CSV file itself.
 > - The CSV file and any referenced files (PDFs, images) must be readable by the user running the CLI script.
 > - The script must be executed from the OMP installation directory
 > - Ensure you have proper permissions to execute PHP scripts and access the files

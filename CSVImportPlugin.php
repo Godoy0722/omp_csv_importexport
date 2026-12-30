@@ -401,6 +401,11 @@ class CSVImportPlugin extends ImportExportPlugin
                 'resultFailedRows' => (int) $result['failedRows'],
                 'resultInvalidFiles' => $invalidFiles,
                 'resultPerFile' => $result['perFile'],
+                'resultDoiUrlMessage' => $importType === 'monographs' ? $this->doiUrlFileMessage($result, $dryMode) : null,
+                'resultDoiUrlFile' => empty($result['doiUrlFile']) ? null : [
+                    'name' => $result['doiUrlFile'],
+                    'content' => file_get_contents($sourceDir . '/' . $result['doiUrlFile']),
+                ],
                 'resultWarning' => (int) $result['filesProcessed'] === 0
                     ? __('plugins.importexport.csv.results.noCsvFilesFound')
                     : null,
@@ -457,6 +462,18 @@ class CSVImportPlugin extends ImportExportPlugin
         }
 
         $this->sendJsonResponse($response);
+    }
+
+    private function doiUrlFileMessage(array $result, bool $dryMode): string
+    {
+        $count = $result['doiUrlCount'];
+
+        return match (true) {
+            $dryMode && $count > 0 => __('plugins.importexport.csv.doiUrlFile.dryModeDownload', ['count' => $count]),
+            $dryMode => __('plugins.importexport.csv.doiUrlFile.dryModeNone'),
+            !empty($result['doiUrlFile']) => __('plugins.importexport.csv.doiUrlFile.downloaded', ['fileName' => $result['doiUrlFile'], 'count' => $count]),
+            default => __('plugins.importexport.csv.doiUrlFile.none'),
+        };
     }
 
     private function handleDownloadInvalidCsv(PKPRequest $request): void

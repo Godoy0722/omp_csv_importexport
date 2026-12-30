@@ -142,6 +142,7 @@ class UserCommand
                     $data = (object) array_combine(RequiredUserHeaders::$userHeaders, $fieldsList);
 
                     InvalidRowValidations::validateRowHasAllRequiredFieldsCommons($data, [RequiredUserHeaders::class, 'missingRequiredFields']);
+                    InvalidRowValidations::validateEmail($data->email);
 
                     $press = CachedEntities::getCachedPress($data->pressPath);
                     $contextName = __('context.context');

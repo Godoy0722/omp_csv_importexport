@@ -21,11 +21,13 @@ use APP\facades\Repo;
 use APP\file\PublicFileManager;
 use APP\plugins\importexport\csv\classes\cachedAttributes\CachedDaos;
 use APP\plugins\importexport\csv\classes\cachedAttributes\CachedEntities;
+use APP\plugins\importexport\csv\classes\handlers\DoiUrlFile;
 use APP\plugins\importexport\csv\classes\processors\ChaptersProcessor;
 use APP\plugins\importexport\csv\classes\processors\PublicationFormatProcessor;
 use APP\plugins\importexport\csv\classes\processors\PublicationProcessor;
 use APP\plugins\importexport\csv\classes\processors\SectionsProcessor;
 use APP\plugins\importexport\csv\classes\processors\SubmissionProcessor;
+use APP\plugins\importexport\csv\classes\processors\VolumeEditorsProcessor;
 use APP\plugins\importexport\csv\classes\validations\ChapterValidations;
 use APP\plugins\importexport\csv\classes\validations\InvalidRowValidations;
 use APP\plugins\importexport\csv\classes\validations\RequiredMonographHeaders;
@@ -39,8 +41,10 @@ use APP\plugins\importexport\csv\shared\processors\CurrentPublicationSelector;
 use APP\plugins\importexport\csv\shared\processors\FundersProcessor;
 use APP\plugins\importexport\csv\shared\processors\HtmlGalleyProcessor;
 use APP\plugins\importexport\csv\shared\processors\KeywordsProcessor;
+use APP\plugins\importexport\csv\shared\processors\StatisticsProcessor;
 use APP\plugins\importexport\csv\shared\processors\SubjectsProcessor;
 use APP\plugins\importexport\csv\shared\processors\SubmissionFileProcessor;
+use APP\press\Press;
 use APP\publication\Publication;
 use APP\submission\Submission;
 use Illuminate\Support\Facades\DB;
@@ -91,6 +95,8 @@ class MonographCommand
     /** @var array<string,bool> DOIs imported during the current run for deduplication */
     private array $importedDois;
 
+    private DoiUrlFile $doiUrlFile;
+
     public function __construct(string $sourceDir, User $user, bool $dryMode = false, ?string $currentPressPath = null)
     {
         $this->expectedRowSize = count(RequiredMonographHeaders::$monographHeaders);
@@ -101,6 +107,7 @@ class MonographCommand
         $this->processedMonographs = [];
         $this->failedIdentifiers = [];
         $this->importedDois = [];
+        $this->doiUrlFile = new DoiUrlFile();
     }
 
     public function run(): array
@@ -114,6 +121,8 @@ class MonographCommand
             'successfulRows' => 0,
             'failedRows' => 0,
             'perFile' => [],
+            'doiUrlCount' => 0,
+            'doiUrlFile' => null,
         ];
 
         foreach (new \DirectoryIterator($this->sourceDir) as $fileInfo) {
@@ -208,9 +217,8 @@ class MonographCommand
                     }
 
                     // Checked up front so dry mode, which never copies the file, still reports a missing one.
-                    if (!empty($data->filename)) {
-                        InvalidRowValidations::validateSubmissionFiles($data->filename, $this->sourceDir);
-                    }
+                    InvalidRowValidations::validateFormatFiles($data, $this->sourceDir);
+                    InvalidRowValidations::validatePublicationViews($data->monographViews, 'monographViews');
 
                     if (!empty($data->submissionFiles)) {
                         InvalidRowValidations::validateSubmissionFiles($data->submissionFiles, $this->sourceDir);
@@ -290,6 +298,10 @@ class MonographCommand
 
                     if ($data->htmlGalley) {
                         InvalidRowValidations::validateHtmlGalley($data->htmlGalley, $this->sourceDir, $press, $contextName);
+                    }
+
+                    if ($data->seriesCoverImage) {
+                        InvalidRowValidations::validateSeriesCoverImage($data->seriesCoverImage, $this->sourceDir);
                     }
 
                     $this->initializeStaticVariables();
@@ -375,114 +387,12 @@ class MonographCommand
                         PublicationProcessor::updateCoverImage($publication, $data, $coverImageUploadName);
                     }
 
-                    // OMP-specific: Create publication format, date, and attach submission files
-                    // In OMP, files are attached to PublicationFormats (not galleys)
-                    // Create for new submissions AND new versions, but not multi-locale imports
-                    if (!$isMultiLocaleImport) {
-                        $publicationFormatId = PublicationFormatProcessor::createPublicationFormat($publication->getId());
-
-                        if (!empty($data->year)) {
-                            PublicationFormatProcessor::createPublicationDate($publicationFormatId, $data->year);
-                        }
-
-                        // Attach PDF file to the publication format if filename provided
-                        if (!$this->dryMode && !empty($data->filename)) {
-                            $fileId = $this->saveSubmissionFile(
-                                "{$this->sourceDir}/{$data->filename}",
-                                $this->fileManager->parseFileExtension($data->filename),
-                                $press->getId(),
-                                $submission->getId(),
-                                'plugins.importexport.csv.errorWhileSavingSubmissionFile',
-                                ['filename' => $data->filename]
-                            );
-
-                            PublicationFormatProcessor::createSubmissionFile(
-                                $submission->getId(),
-                                $publicationFormatId,
-                                $fileId,
-                                $genreId,
-                                $data->locale,
-                                $fileUploadUser,
-                                basename($data->filename)
-                            );
-                        }
-
-                        // Private files for the editorial team, in the submission stage, not linked to a format.
-                        if (!$this->dryMode && !empty($data->submissionFiles)) {
-                            foreach (array_filter(array_map('trim', explode(';', $data->submissionFiles))) as $submissionFilename) {
-                                $privateFileId = $this->saveSubmissionFile(
-                                    "{$this->sourceDir}/{$submissionFilename}",
-                                    $this->fileManager->parseFileExtension($submissionFilename),
-                                    $press->getId(),
-                                    $submission->getId(),
-                                    'plugins.importexport.csv.errorWhileSavingSubmissionFile',
-                                    ['filename' => $submissionFilename]
-                                );
-
-                                SubmissionFileProcessor::processPrivate(
-                                    $data->locale,
-                                    $fileUploadUser->getId(),
-                                    $submission->getId(),
-                                    "{$this->sourceDir}/{$submissionFilename}",
-                                    $genreId,
-                                    $privateFileId
-                                );
-                            }
-                        }
-
-                        // Process HTML galley if provided
-                        if (!$this->dryMode && !empty($data->htmlGalley)) {
-                            $htmlGalleyFiles = array_map('trim', explode(';', $data->htmlGalley));
-                            $htmlGalleyFiles = array_filter($htmlGalleyFiles, fn(string $f) => $f !== '');
-                            $htmlFile = $htmlGalleyFiles[0];
-                            $dependentFiles = array_slice($htmlGalleyFiles, 1);
-
-                            $htmlFilePath = "{$this->sourceDir}/{$htmlFile}";
-
-                            $submissionDir = sprintf($this->format, $press->getId(), $submission->getId());
-                            $htmlFileId = $this->saveSubmissionFile(
-                                $htmlFilePath,
-                                'html',
-                                $press->getId(),
-                                $submission->getId(),
-                                'plugins.importexport.csv.errorWhileSavingHtmlGalley',
-                                ['filename' => $htmlFile]
-                            );
-
-                            $htmlPublicationFormatId = PublicationFormatProcessor::createPublicationFormat($publication->getId());
-
-                            $htmlSubmissionFileId = PublicationFormatProcessor::createSubmissionFile(
-                                $submission->getId(),
-                                $htmlPublicationFormatId,
-                                $htmlFileId,
-                                $genreId,
-                                $data->locale,
-                                $fileUploadUser,
-                                basename($htmlFile),
-                                'text/html'
-                            );
-
-                            $dependentFilesByGenre = [];
-                            foreach ($dependentFiles as $dependentFile) {
-                                $dependentGenreId = CachedEntities::getCachedDependentGenreId($press->getId(), $dependentFile) ?? $genreId;
-                                $dependentFilesByGenre[$dependentGenreId][] = $dependentFile;
-                            }
-
-                            foreach ($dependentFilesByGenre as $dependentGenreId => $genreDependentFiles) {
-                                HtmlGalleyProcessor::createDependentFiles(
-                                    $genreDependentFiles,
-                                    $htmlSubmissionFileId,
-                                    $this->sourceDir,
-                                    $submissionDir,
-                                    $data,
-                                    $submission->getId(),
-                                    $dependentGenreId,
-                                    $fileUploadUser,
-                                    $this->fileService
-                                );
-                            }
-                        }
-                    }
+                    // Formats and files are the same in every locale, so a row that only adds a locale creates none.
+                    $isNewVersion = $basePublication && !$isMultiLocaleImport;
+                    $year = $data->year ?: ($basePublication ? PublicationFormatProcessor::getYear($basePublication) : null);
+                    $inheritedFormatIds = $isMultiLocaleImport
+                        ? []
+                        : $this->importFilesAndViews($data, $press, $submission, $publication, $basePublication, $genreId, $fileUploadUser, $year);
 
                     if ($isMultiLocaleImport) {
                         if ($hasValidCsvUser) {
@@ -494,38 +404,41 @@ class MonographCommand
                         FundersProcessor::processMultiLocale($data, $submission, $press->getId());
                         PublicationProcessor::processSupportingAgenciesMultiLocale($data, $publication);
                     } else {
-                        $usernameAuthorAdded = false;
+                        $usernameAuthorId = null;
                         if ($hasValidCsvUser && (!empty($data->authors) || is_null($basePublication))) {
-                            AuthorsProcessor::addAuthorFromUser($csvUser, $submission, $publication, $press, $userGroupId);
-                            $usernameAuthorAdded = true;
+                            $usernameAuthorId = AuthorsProcessor::addAuthorFromUser($csvUser, $submission, $publication, $press, $userGroupId);
                         }
 
-                        AuthorsProcessor::process($data, $press->getContactEmail(), $submission->getId(), $publication, $userGroupId, $basePublication, $usernameAuthorAdded ? $csvUser : null);
+                        AuthorsProcessor::process($data, $press->getContactEmail(), $submission->getId(), $publication, $userGroupId, $basePublication, $usernameAuthorId ? $csvUser : null, $usernameAuthorId);
                         KeywordsProcessor::process($data, $publication, $basePublication);
                         SubjectsProcessor::process($data, $publication, $basePublication);
                         FundersProcessor::process($data, $submission, $press->getId(), $basePublication);
                         PublicationProcessor::processSupportingAgencies($data, $publication, $basePublication);
                     }
 
-                    SectionsProcessor::process($data, $press->getId(), $publication, $basePublication);
+                    VolumeEditorsProcessor::process($data, $submission, $publication, $basePublication);
 
-                    ChaptersProcessor::process(
-                        $data,
-                        $publication,
-                        $this->sourceDir,
-                        $this->dryMode,
-                        [
-                            'fileManager' => $this->fileManager,
-                            'fileService' => $this->fileService,
-                            'submissionId' => $submission->getId(),
-                            'pressId' => $press->getId(),
-                            'genreId' => $genreId,
-                            'user' => $fileUploadUser,
-                            'locale' => $data->locale,
-                            'format' => $this->format,
-                        ],
-                        $isMultiLocaleImport
-                    );
+                    SectionsProcessor::process($data, $press->getId(), $publication, $basePublication, $isMultiLocaleImport);
+                    if (!$this->dryMode && $data->seriesCoverImage) {
+                        SectionsProcessor::addCoverImage($publication->getData('seriesId'), $press, "{$this->sourceDir}/{$data->seriesCoverImage}");
+                    }
+
+                    $chapterFileContext = [
+                        'fileManager' => $this->fileManager,
+                        'fileService' => $this->fileService,
+                        'submissionId' => $submission->getId(),
+                        'pressId' => $press->getId(),
+                        'genreId' => $genreId,
+                        'user' => $fileUploadUser,
+                        'locale' => $data->locale,
+                        'format' => $this->format,
+                        'year' => $year,
+                    ];
+                    if ($isNewVersion && !ChaptersProcessor::hasChapterData($data)) {
+                        ChaptersProcessor::cloneChapters($basePublication, $publication, $inheritedFormatIds, $chapterFileContext);
+                    } else {
+                        ChaptersProcessor::process($data, $publication, $this->sourceDir, $this->dryMode, $chapterFileContext, $isMultiLocaleImport);
+                    }
 
                     if ($data->categories || $basePublication) {
                         if ($isMultiLocaleImport) {
@@ -549,9 +462,10 @@ class MonographCommand
                     $normalizedDoi = InvalidRowValidations::normalizeVorDoi($data->doi ?? null);
                     if ($normalizedDoi !== null) {
                         $this->importedDois[$normalizedDoi] = true;
+                        $this->doiUrlFile->add($data->pressPath, $submission, $publication);
                     }
                 } catch (RowValidationException $e) {
-                    DB::rollBack();
+                    $this->rollBackRow();
                     $failedIdentifier = $fields[2] ?? null;
                     if (!empty($failedIdentifier)) {
                         $this->failedIdentifiers[$failedIdentifier] = true;
@@ -581,7 +495,7 @@ class MonographCommand
 
                     continue;
                 } catch (\Throwable $e) {
-                    DB::rollBack();
+                    $this->rollBackRow();
 
                     $failedIdentifier = $fields[2] ?? null;
                     if (!empty($failedIdentifier)) {
@@ -660,6 +574,10 @@ class MonographCommand
 
         if ($this->dryMode) {
             DryModeReporter::printGrandTotal($totalFiles, $totalPassed, $totalFailed);
+            $results['doiUrlCount'] = $this->doiUrlFile->count();
+            echo ($results['doiUrlCount']
+                ? __('plugins.importexport.csv.doiUrlFile.dryMode', ['directory' => $this->sourceDir, 'count' => $results['doiUrlCount']])
+                : __('plugins.importexport.csv.doiUrlFile.dryModeNone')) . "\n";
             $results['exitCode'] = $totalFailed > 0 ? 1 : 0;
             return $results;
         }
@@ -670,6 +588,14 @@ class MonographCommand
         if ($results['successfulRows'] > 0) {
             $this->rebuildSearchIndex();
         }
+
+        $results['doiUrlCount'] = $this->doiUrlFile->count();
+        $results['doiUrlFile'] = $this->doiUrlFile->write($this->sourceDir);
+        echo match (true) {
+            !$results['doiUrlCount'] => __('plugins.importexport.csv.doiUrlFile.none'),
+            !$results['doiUrlFile'] => __('plugins.importexport.csv.doiUrlFile.notWritable', ['directory' => $this->sourceDir]),
+            default => __('plugins.importexport.csv.doiUrlFile.created', ['filePath' => "{$this->sourceDir}/{$results['doiUrlFile']}", 'count' => $results['doiUrlCount']]),
+        } . "\n";
 
         $results['exitCode'] = $results['failedRows'] > 0 ? 1 : 0;
         return $results;
@@ -686,8 +612,212 @@ class MonographCommand
     }
 
     /**
-     * Tracks a processed monograph for version management.
+     * Undo the row in the database, and forget the entities it cached: a series, category or chapter it created
+     * no longer exists.
      */
+    private function rollBackRow(): void
+    {
+        DB::rollBack();
+        CachedEntities::reset();
+    }
+
+    /**
+     * Store the formats, files and views of a new monograph or version. A version whose row has no main file keeps
+     * the formats of the version before it.
+     *
+     * @return array<int,int> New format IDs keyed by the inherited format they copy
+     */
+    private function importFilesAndViews(
+        object $data,
+        Press $press,
+        Submission $submission,
+        Publication $publication,
+        ?Publication $basePublication,
+        int $genreId,
+        User $user,
+        ?string $year
+    ): array {
+        $inheritedFormatIds = $basePublication && !$data->filename && !$data->htmlGalley
+            ? PublicationFormatProcessor::cloneFormats($basePublication, $publication, $data->year)
+            : [];
+        $this->createFormats($data, $press, $submission, $publication, $genreId, $user, $year, $inheritedFormatIds !== []);
+        $this->savePrivateFiles($data, $press, $submission, $genreId, $user);
+
+        if ((int) $data->resolvedStatus === Submission::STATUS_PUBLISHED && $data->monographViews) {
+            StatisticsProcessor::insertSubmissionViews($submission->getId(), $press->getId(), (int) $data->monographViews);
+        }
+
+        return $inheritedFormatIds;
+    }
+
+    /**
+     * Create the publication formats of the row, each with its file: one per filename, one for the HTML file and one
+     * per supplementary file. A monograph without any file gets an empty format, which keeps its year.
+     */
+    private function createFormats(
+        object $data,
+        Press $press,
+        Submission $submission,
+        Publication $publication,
+        int $genreId,
+        User $user,
+        ?string $year,
+        bool $hasInheritedFormats
+    ): void {
+        $filenames = InvalidRowValidations::splitList($data->filename);
+        $labels = InvalidRowValidations::splitList($data->formatLabels);
+        $views = InvalidRowValidations::splitList($data->formatViews);
+        foreach ($filenames as $index => $filename) {
+            $label = ($labels[$index] ?? '') ?: PublicationFormatProcessor::defaultName($filename);
+            $formatId = PublicationFormatProcessor::createPublicationFormat($publication->getId(), $label, $data->locale, $year);
+            if ($this->dryMode) {
+                continue;
+            }
+
+            $submissionFileId = $this->saveFormatFile($filename, $data->locale, $press, $submission, $formatId, $genreId, $user);
+            if ((int) $data->resolvedStatus === Submission::STATUS_PUBLISHED && !empty($views[$index])) {
+                StatisticsProcessor::insertGalleyViews(
+                    $submission->getId(),
+                    $press->getId(),
+                    $formatId,
+                    $submissionFileId,
+                    StatisticsProcessor::resolveFileType($filename),
+                    (int) $views[$index]
+                );
+            }
+        }
+
+        if ($data->htmlGalley) {
+            $formatId = PublicationFormatProcessor::createPublicationFormat($publication->getId(), 'HTML', $data->locale, $year);
+            if (!$this->dryMode) {
+                $this->saveHtmlFile($data, $press, $submission, $formatId, $genreId, $user);
+            }
+        }
+
+        $suppFilenames = InvalidRowValidations::splitList($data->suppFilenames);
+        $suppLabels = InvalidRowValidations::splitList($data->suppLabels);
+        $suppDescriptions = InvalidRowValidations::splitList($data->suppDescriptions);
+        foreach ($suppFilenames as $index => $filename) {
+            $formatId = PublicationFormatProcessor::createPublicationFormat($publication->getId(), $suppLabels[$index], $data->locale, $year);
+            if (!$this->dryMode) {
+                $suppGenreId = CachedEntities::getCachedSupplementaryGenreId($press->getId()) ?? $genreId;
+                $this->saveFormatFile($filename, $data->locale, $press, $submission, $formatId, $suppGenreId, $user, $suppDescriptions[$index] ?? null);
+            }
+        }
+
+        $hasFiles = $filenames || $data->htmlGalley || $suppFilenames || $data->chapterFiles;
+        if (!$hasFiles && !$hasInheritedFormats) {
+            PublicationFormatProcessor::createPublicationFormat($publication->getId(), PublicationFormatProcessor::defaultName(''), $data->locale, $year);
+        }
+    }
+
+    /** @return int The new submission file ID */
+    private function saveFormatFile(
+        string $filename,
+        string $locale,
+        Press $press,
+        Submission $submission,
+        int $publicationFormatId,
+        int $genreId,
+        User $user,
+        ?string $description = null
+    ): int {
+        $fileId = $this->saveSubmissionFile(
+            "{$this->sourceDir}/{$filename}",
+            $this->fileManager->parseFileExtension($filename),
+            $press->getId(),
+            $submission->getId(),
+            'plugins.importexport.csv.errorWhileSavingSubmissionFile',
+            ['filename' => $filename]
+        );
+
+        return PublicationFormatProcessor::createSubmissionFile(
+            $submission->getId(),
+            $publicationFormatId,
+            $fileId,
+            $genreId,
+            $locale,
+            $user,
+            basename($filename),
+            $this->fileManager->getDocumentType($filename) ?: null,
+            $description
+        );
+    }
+
+    /** Store the HTML file of the row in its format, with the images and stylesheets it depends on. */
+    private function saveHtmlFile(object $data, Press $press, Submission $submission, int $publicationFormatId, int $genreId, User $user): void
+    {
+        $filenames = array_values(array_filter(InvalidRowValidations::splitList($data->htmlGalley), fn (string $filename) => $filename !== ''));
+        $htmlFilename = array_shift($filenames);
+
+        $fileId = $this->saveSubmissionFile(
+            "{$this->sourceDir}/{$htmlFilename}",
+            'html',
+            $press->getId(),
+            $submission->getId(),
+            'plugins.importexport.csv.errorWhileSavingHtmlGalley',
+            ['filename' => $htmlFilename]
+        );
+        $htmlSubmissionFileId = PublicationFormatProcessor::createSubmissionFile(
+            $submission->getId(),
+            $publicationFormatId,
+            $fileId,
+            $genreId,
+            $data->locale,
+            $user,
+            basename($htmlFilename),
+            'text/html'
+        );
+
+        $dependentFilesByGenre = [];
+        foreach ($filenames as $filename) {
+            $dependentGenreId = CachedEntities::getCachedDependentGenreId($press->getId(), $filename) ?? $genreId;
+            $dependentFilesByGenre[$dependentGenreId][] = $filename;
+        }
+
+        foreach ($dependentFilesByGenre as $dependentGenreId => $dependentFiles) {
+            HtmlGalleyProcessor::createDependentFiles(
+                $dependentFiles,
+                $htmlSubmissionFileId,
+                $this->sourceDir,
+                sprintf($this->format, $press->getId(), $submission->getId()),
+                $data,
+                $submission->getId(),
+                $dependentGenreId,
+                $user,
+                $this->fileService
+            );
+        }
+    }
+
+    /** Store the files for the editorial team in the submission stage, not linked to a format. */
+    private function savePrivateFiles(object $data, Press $press, Submission $submission, int $genreId, User $user): void
+    {
+        if ($this->dryMode) {
+            return;
+        }
+
+        foreach (array_filter(InvalidRowValidations::splitList($data->submissionFiles)) as $filename) {
+            $fileId = $this->saveSubmissionFile(
+                "{$this->sourceDir}/{$filename}",
+                $this->fileManager->parseFileExtension($filename),
+                $press->getId(),
+                $submission->getId(),
+                'plugins.importexport.csv.errorWhileSavingSubmissionFile',
+                ['filename' => $filename]
+            );
+
+            SubmissionFileProcessor::processPrivate(
+                $data->locale,
+                $user->getId(),
+                $submission->getId(),
+                "{$this->sourceDir}/{$filename}",
+                $genreId,
+                $fileId
+            );
+        }
+    }
+
     /**
      * Store a file in the submission's files directory and return its file id.
      * A storage failure becomes a row error that names the file; the row transaction is then rolled back.
@@ -729,7 +859,10 @@ class MonographCommand
         return reset($localeRows)['publication']->getDoi();
     }
 
-        private function trackProcessedMonograph(object $data, Submission $submission, Publication $publication): void
+    /**
+     * Tracks a processed monograph for version management.
+     */
+    private function trackProcessedMonograph(object $data, Submission $submission, Publication $publication): void
     {
         $identifier = $data->versionIdentifier;
         $version = (int)$data->version;

@@ -39,13 +39,14 @@ The system will:
    - `monographTitle`
    - `monographSubtitle`
    - `monographAbstract`
-   - `monographPrefix`
    - `coverage`
    - `copyrightHolder`
    - `keywords`
    - `subjects`
    - `categories` (category titles)
    - `supportingAgencies`
+   - `seriesTitle`
+   - `seriesDescription`
    - `chapterTitle`
    - `chapterSubtitle`
    - `chapterAbstract`
@@ -61,7 +62,24 @@ The system will:
    - `year`
    - `isEditedVolume`
    - `funders`
-   - File attachments (`filename`)
+   - `seriesPosition`
+   - `volumeEditors`
+   - `chapterPages`
+   - Files (`filename`, `htmlGalley`, `suppFilenames`), their labels and their views
+
+## Series in Several Languages
+
+A series can have a title and a description in each language:
+
+```csv
+locale,versionIdentifier,version,...,seriesTitle,seriesPath,...
+en,book-1,1,...,Urban Studies,urbanstudies,...
+pt_BR,book-1,1,...,Estudos Urbanos,urbanstudies,...
+```
+
+- On a row that adds a language to a monograph, `seriesTitle` translates the series of that monograph. `seriesPath` may be left empty. A different `seriesPath` rejects the row, because a translation cannot move the monograph to another series.
+- On a row for another monograph, `seriesPath` is needed. It identifies the series, and the title is added when the series has none in the row language. With only a translated title, the import cannot tell which series it is and creates a new one.
+- An existing title or description is never replaced.
 
 ## Multi-Locale Best Practices
 
@@ -87,7 +105,7 @@ The system will:
 - Keywords and subjects are stored per locale
 - Non-localized fields (DOI, dates, etc.) remain the same across all locales
 
-For a comprehensive example of multi-locale monographs with versions, see the [Monograph CSV file](../examples/monographs/monographs_example.csv).
+For a comprehensive example of multi-locale monographs with versions, see the [multi-locale example](../examples/monographs/multi_locale_single_version.csv).
 
 ## ORCiD in Multi-Locale and Multi-Version
 

@@ -39,10 +39,10 @@ class ChapterValidations
     public static function validateChapterFields(object $data, string $sourceDir): void
     {
         // Same split as the import itself, so validation and processing never disagree.
-        [$titles, $subtitles, $abstracts, $files, $contributorGroups] = ChaptersProcessor::parseChapterData($data);
+        [$titles, $subtitles, $abstracts, $files, $contributorGroups, $pages] = ChaptersProcessor::parseChapterData($data);
 
         $allEmpty = !array_filter($titles) && !array_filter($subtitles) && !array_filter($abstracts)
-            && !array_filter($files) && !array_filter($contributorGroups);
+            && !array_filter($files) && !array_filter($contributorGroups) && !array_filter($pages);
 
         if ($allEmpty) {
             return;
@@ -51,6 +51,7 @@ class ChapterValidations
         $chapterCount = count($titles);
 
         foreach ([
+            'chapterPages' => $pages,
             'chapterSubtitle' => $subtitles,
             'chapterAbstract' => $abstracts,
             'chapterFiles' => $files,

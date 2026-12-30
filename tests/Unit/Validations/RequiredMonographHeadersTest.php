@@ -19,23 +19,20 @@ use APP\plugins\importexport\csv\shared\exceptions\RowValidationException;
 use APP\plugins\importexport\csv\shared\tests\BaseTestCase;
 use APP\plugins\importexport\csv\shared\validations\InvalidRowValidations;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 #[CoversClass(RequiredMonographHeaders::class)]
 class RequiredMonographHeadersTest extends BaseTestCase
 {
     /**
-     * The layout has 36 columns: monographPrefix is gone and the two reserved columns are present.
      * There is no fileLocale or htmlGalleyLocale column: OMP formats and their files have no language of their own.
      */
-    public function testLayoutHasThirtyEightColumnsWithReservedColumns(): void
+    public function testLayoutHasFortySevenUniqueColumns(): void
     {
         $headers = RequiredMonographHeaders::$monographHeaders;
 
-        $this->assertCount(36, $headers);
+        $this->assertCount(47, $headers);
         $this->assertNotContains('monographPrefix', $headers);
-        foreach (['submissionFiles', 'submissionStatus'] as $reserved) {
-            $this->assertContains($reserved, $headers);
-        }
         $this->assertNotContains('fileLocale', $headers);
         $this->assertNotContains('htmlGalleyLocale', $headers);
         $this->assertSame(count($headers), count(array_unique($headers)));
@@ -49,20 +46,22 @@ class RequiredMonographHeadersTest extends BaseTestCase
         $this->assertSame('versionIdentifier', RequiredMonographHeaders::$monographHeaders[2]);
     }
 
-    /**
-     * The reserved columns sit next to the column they extend.
-     */
-    public function testReservedColumnsArePlacedNextToTheirColumns(): void
+    public function testRelatedColumnsArePlacedTogether(): void
     {
         $headers = RequiredMonographHeaders::$monographHeaders;
         $position = array_flip($headers);
 
         $this->assertSame($position['filename'] - 1, $position['submissionFiles']);
         $this->assertSame($position['datePublished'] - 1, $position['submissionStatus']);
+        $this->assertSame($position['filename'] + 1, $position['formatLabels']);
+        $this->assertSame($position['filename'] + 2, $position['formatViews']);
+        $this->assertSame($position['seriesPath'] + 1, $position['seriesPosition']);
+        $this->assertSame($position['isEditedVolume'] + 1, $position['volumeEditors']);
+        $this->assertSame($position['chapterTitle'] + 1, $position['chapterPages']);
     }
 
     /**
-     * Only the five required columns are reported, in header order; reserved columns are never required.
+     * Only the five required columns are reported, in header order.
      */
     public function testMissingRequiredFieldsListsOnlyTheRequiredColumns(): void
     {
@@ -75,7 +74,7 @@ class RequiredMonographHeadersTest extends BaseTestCase
     }
 
     /**
-     * A filled row has no missing fields, even with every reserved column empty.
+     * A filled row has no missing fields, even with every optional column empty.
      */
     public function testMissingRequiredFieldsIsEmptyForACompleteRow(): void
     {
@@ -172,31 +171,26 @@ class RequiredMonographHeadersTest extends BaseTestCase
     }
 
     /**
-     * A row in the old 35-column layout is rejected by the column count.
+     * A CSV in another layout is rejected instead of reading values into the wrong columns.
      */
-    /**
-     * A row still carrying the removed fileLocale and htmlGalleyLocale columns (38 fields) is rejected by the count.
-     */
-    public function testRowWithTheRemovedLocaleColumnsIsRejected(): void
+    #[DataProvider('otherLayouts')]
+    public function testRowInAnotherLayoutIsRejected(int $columnCount, string $expectedMessage): void
     {
         $this->expectException(RowValidationException::class);
-        $this->expectExceptionMessage('rowContainsTooManyFields');
+        $this->expectExceptionMessage($expectedMessage);
 
         InvalidRowValidations::validateRowContainAllFields(
-            array_fill(0, 38, ''),
+            array_fill(0, $columnCount, ''),
             count(RequiredMonographHeaders::$monographHeaders)
         );
     }
 
-    public function testOldThirtyFiveColumnRowIsRejected(): void
+    public static function otherLayouts(): array
     {
-        $this->expectException(RowValidationException::class);
-        $this->expectExceptionMessage('rowDoesntContainAllFields');
-
-        InvalidRowValidations::validateRowContainAllFields(
-            array_fill(0, 35, ''),
-            count(RequiredMonographHeaders::$monographHeaders)
-        );
+        return [
+            'previous 36-column layout' => [36, 'rowDoesntContainAllFields'],
+            'one column too many' => [48, 'rowContainsTooManyFields'],
+        ];
     }
 
     private function row(array $values): object

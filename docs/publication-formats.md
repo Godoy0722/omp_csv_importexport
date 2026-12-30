@@ -2,31 +2,29 @@
 
 [← Prev: Monograph Versions](monograph-versions.md) | [README](../README.md) | [Next: Dry Mode →](dry-mode.md)
 
-OMP uses **Publication Formats** to represent the different formats in which a monograph is available (e.g., PDF, EPUB, hardcover). The CSV import plugin automatically creates a digital PDF Publication Format for each imported monograph version with the following defaults:
+OMP offers a monograph to readers in **publication formats** (PDF, EPUB, HTML and so on). The import creates one digital format per file:
 
-| Property | Value | Description |
-|----------|-------|-------------|
-| Format Type | Digital | ONIX entry key `DA` (Digital) |
-| Physical Format | No | Not a physical format |
-| Approved | Yes | Format is approved for display |
-| Available | Yes | Format is available for download |
-| Product Availability | Available | ONIX code `20` |
+| Column | Formats created | Name |
+|--------|-----------------|------|
+| `filename` | One per file | The label in `formatLabels`, or the file type (PDF, EPUB) |
+| `htmlGalley` | One, with the files the HTML uses | HTML |
+| `suppFilenames` | One per file | The label in `suppLabels` |
+| `chapterFiles` | None when a format of that file type exists, otherwise one | The file type |
 
-When a `filename` is provided in the CSV, the referenced PDF file is uploaded and attached to the Publication Format as a proof file with:
+A row without any file gets one empty format named PDF.
 
-| Property | Value |
-|----------|-------|
-| File Stage | Proof |
-| Sales Type | Open Access |
-| Direct Sales Price | 0 (free) |
-| Viewable | Yes |
+Every format is approved and available, with the ONIX codes `DA` (digital) and `20` (available). Its files are open access and free. The `year` becomes the publication date of each format (ONIX role `01`, date format `05`). The `doi` belongs to the monograph version, not to a format.
 
-When a `year` is provided, a Publication Date entry is created with ONIX date format code `05` (YYYY) and role `01` (Publication Date).
+### Formats of a New Version
 
-If a `doi` is provided, it is assigned to the Publication Format.
+| The new version row has | Result |
+|-------------------------|--------|
+| No `filename` and no `htmlGalley` | It keeps the formats and files of the version before it |
+| Only `suppFilenames` | It keeps them, and the new supplementary files are added |
+| `filename` or `htmlGalley` | The row's files replace all formats, supplementary ones included |
 
-### HTML Galleys
+An empty `year` keeps the year of the version before it.
 
-When an `htmlGalley` value is provided in the CSV, the HTML file and its dependent files are uploaded as dependent files on the same Publication Format. See [HTML Galleys](csv-format.md#html-galleys) in the CSV Format documentation for usage details.
+Formats are shared by all languages of a version, so a row that adds a language ignores the file, label, view and `year` columns. Its `chapterFiles` are still added.
 
 [← Prev: Monograph Versions](monograph-versions.md) | [README](../README.md) | [Next: Dry Mode →](dry-mode.md)
