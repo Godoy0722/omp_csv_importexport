@@ -1,0 +1,92 @@
+<?php
+
+/**
+ * @file plugins/importexport/csv/classes/processors/UsersProcessor.php
+ *
+ * Copyright (c) 2026 Simon Fraser University
+ * Copyright (c) 2026 John Willinsky
+ * Distributed under the GNU GPL v3. For full terms see the file docs/COPYING.
+ *
+ * @class UsersProcessor
+ * @ingroup plugins_importexport_csv
+ *
+ * @brief Process the users data into the database.
+ */
+
+namespace APP\plugins\importexport\csv\classes\processors;
+
+use APP\facades\Repo;
+use APP\plugins\importexport\csv\classes\cachedAttributes\CachedEntities;
+use APP\plugins\importexport\csv\classes\handlers\OrcidHandler;
+use PKP\core\Core;
+use PKP\security\Validation;
+use PKP\user\User;
+
+class UsersProcessor
+{
+    /**
+     * Updates the user with this email, or creates one.
+     */
+    public static function process(object $data, string $locale): User
+    {
+        $existing = CachedEntities::getCachedUserByEmail($data->email);
+        if ($existing) {
+            return static::update($existing, $data, $locale);
+        }
+        return static::create($data, $locale);
+    }
+
+    public static function create(object $data, string $locale): User
+    {
+        $user = Repo::user()->newDataObject();
+
+        $user->setGivenName($data->firstname, $locale);
+        $user->setFamilyName($data->lastname, $locale);
+        $user->setAffiliation($data->affiliation, $locale);
+        $user->setEmail($data->email);
+        $user->setCountry($data->country);
+        $user->setUsername($data->username);
+        $user->setPassword(Validation::encryptCredentials($data->username, $data->tempPassword));
+        $user->setMustChangePassword(true);
+        $user->setDateRegistered(Core::getCurrentDate());
+        $user->setDateValidated(Core::getCurrentDate());
+
+        if (!empty($data->orcid)) {
+            $normalizedOrcid = OrcidHandler::normalize($data->orcid);
+            if ($normalizedOrcid !== null) {
+                $user->setOrcid($normalizedOrcid);
+            }
+        }
+
+        $userId = Repo::user()->add($user);
+
+        return Repo::user()->get($userId);
+    }
+
+    /**
+     * Update an existing user from CSV data.
+     * Username and password are never changed for existing users.
+     */
+    public static function update(User $user, object $data, string $locale): User
+    {
+        $user->setGivenName($data->firstname, $locale);
+        $user->setFamilyName($data->lastname, $locale);
+        $user->setAffiliation($data->affiliation, $locale);
+        $user->setEmail($data->email);
+        $user->setCountry($data->country);
+        if (!$user->getDateValidated()) {
+            $user->setDateValidated(Core::getCurrentDate());
+        }
+
+        if (!empty($data->orcid)) {
+            $normalizedOrcid = OrcidHandler::normalize($data->orcid);
+            if ($normalizedOrcid !== null) {
+                $user->setOrcid($normalizedOrcid);
+            }
+        }
+
+        Repo::user()->edit($user);
+
+        return Repo::user()->get($user->getId());
+    }
+}

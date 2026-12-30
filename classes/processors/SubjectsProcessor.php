@@ -1,0 +1,55 @@
+<?php
+
+/**
+ * @file plugins/importexport/csv/classes/processors/SubjectsProcessor.php
+ *
+ * Copyright (c) 2026 Simon Fraser University
+ * Copyright (c) 2026 John Willinsky
+ * Distributed under the GNU GPL v3. For full terms see the file docs/COPYING.
+ *
+ * @class SubjectsProcessor
+ *
+ * @ingroup plugins_importexport_csv
+ *
+ * @brief Processes the subjects data into the database.
+ */
+
+namespace APP\plugins\importexport\csv\classes\processors;
+
+use APP\facades\Repo;
+use APP\publication\Publication;
+
+class SubjectsProcessor
+{
+    public static function process(object $data, Publication $publication, ?Publication $basePublication = null): void
+    {
+        $subjects = PublicationProcessor::mergeVocabulary('subjects', $data, $basePublication);
+        if (!$subjects) {
+            return;
+        }
+
+        Repo::publication()->edit($publication, ['subjects' => $subjects]);
+    }
+
+    /**
+     * Process subjects for multi-locale import (adds subjects in new locale)
+     */
+    public static function processMultiLocale(object $data, Publication $publication): void
+    {
+        if (empty($data->subjects)) {
+            return;
+        }
+
+        $newSubjects = array_filter(array_map('trim', explode(';', $data->subjects)), fn($subject) => $subject !== '');
+        if (empty($newSubjects)) {
+            return;
+        }
+
+        $existingSubjects = $publication->getData('subjects') ?? [];
+        $existingSubjects[$data->locale] = array_values($newSubjects);
+
+        Repo::publication()->edit($publication, ['subjects' => $existingSubjects]);
+        // edit() saves every vocabulary the object holds, so keep it current for the next multi-locale step.
+        $publication->setData('subjects', $existingSubjects);
+    }
+}

@@ -1,0 +1,541 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-30T00:00:00-00:00\n"
+"PO-Revision-Date: 2026-12-30T00:00:00-00:00\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "plugins.importexport.csv.displayName"
+msgstr "CSV Import Plugin"
+
+msgid "plugins.importexport.csv.description"
+msgstr "Import monographs or users through a CSV file."
+
+msgid "plugins.importexport.csv.cliUsage"
+msgstr ""
+"Command-line tool for importing monographs or users through a CSV file.\n"
+"Usage:\n"
+"{$scriptName} {$pluginName} [--dry-mode] [users|monographs] username pathToFolderWithCsvFiles [--sendWelcomeEmail]\n"
+"Choose one of the following options:\n"
+" - users - import users from CSV file\n"
+" - monographs - import monographs from CSV file\n"
+"\n"
+"username - the username of the user to whom imported monographs should be assigned.\n"
+"pathToFolderWithCsvFiles - the path to the folder containing CSV files to be imported.\n"
+"--sendWelcomeEmail - optional flag, if set, a welcome email will be sent to the imported users.\n"
+"--dry-mode - optional flag, validates the CSV data without persisting any changes to the database."
+
+msgid "plugins.importexport.csv.cliUsage.examples"
+msgstr ""
+"Examples:\n"
+"{$scriptName} {$pluginName} users admin /home/user/import_files/\n"
+"{$scriptName} {$pluginName} monographs admin /home/user/import_files/\n"
+"{$scriptName} {$pluginName} users admin /home/user/import_files/ --sendWelcomeEmail\n"
+"{$scriptName} {$pluginName} --dry-mode monographs admin /home/user/import_files/\n"
+"{$scriptName} {$pluginName} --dry-mode users admin /home/user/import_files/"
+
+msgid "plugins.importexport.csv.unknownUser"
+msgstr "Unknown User: \"{$username}\". Exiting."
+
+msgid "plugins.importexport.csv.unknownSourceDir"
+msgstr "Invalid source dir: \"{$sourceDir}\". Please verify this param on CLI. Exiting."
+
+msgid "plugins.importexport.csv.couldNotCreateFile"
+msgstr "Could not create the file \"{$filename}\"."
+
+msgid "plugins.importexport.csv.fileProcessFinished"
+msgstr "Process for file \"{$filename}\" finished. {$createdRows} created, {$updatedRows} updated, {$failedRows} failed."
+
+msgid "plugins.importexport.csv.erroWhileSavingBookCoverImage"
+msgstr "The cover image \"{$filename}\" could not be saved."
+
+msgid "plugins.importexport.csv.errorWhileSavingSubmissionFile"
+msgstr "The file \"{$filename}\" could not be saved: {$message}."
+
+msgid "plugins.importexport.csv.baseRowFailedForIdentifier"
+msgstr "The base row for identifier \"{$identifier}\" failed validation. This row depends on it and cannot be processed."
+
+msgid "plugins.importexport.csv.form.importType.monographs"
+msgstr "Monographs"
+
+msgid "plugins.importexport.csv.form.zipHelp"
+msgstr "Upload a ZIP that contains your monographs CSV and the files it references. <a href=\"https://github.com/Godoy0722/omp_csv_importexport/blob/stable-3_4_0/docs/csv-format.md#import-file-structure\" target=\"_blank\" rel=\"noopener noreferrer\">Click here to see how to create the ZIP file</a>. <a href=\"https://github.com/Godoy0722/omp_csv_importexport/blob/stable-3_4_0/docs/csv-format.md#monographs-csv-format\" target=\"_blank\" rel=\"noopener noreferrer\">Click here to see how to fill the CSV file</a>."
+
+msgid "plugins.importexport.csv.form.examplesHelp"
+msgstr "<b>Need an example?</b> You can view and download ready-to-use sample CSV files for monograph imports here: <a href=\"https://github.com/Godoy0722/omp_csv_importexport/tree/stable-3_4_0/examples/monographs\" target=\"_blank\" rel=\"noopener noreferrer\">CSV examples for monographs</a>."
+
+msgid "plugins.importexport.csv.form.userImportHelp"
+msgstr "You can upload a single users CSV, or a ZIP when you have more than one file. <a href=\"https://github.com/Godoy0722/omp_csv_importexport/blob/stable-3_4_0/docs/csv-format.md#import-file-structure\" target=\"_blank\" rel=\"noopener noreferrer\">Click here to see how to create the ZIP file</a>. <a href=\"https://github.com/Godoy0722/omp_csv_importexport/blob/stable-3_4_0/docs/csv-format.md#users-csv-format\" target=\"_blank\" rel=\"noopener noreferrer\">Click here to see how to fill the CSV file</a>."
+
+msgid "plugins.importexport.csv.form.usersExamplesHelp"
+msgstr "<b>Need an example?</b> You can view and download ready-to-use sample user CSV files here: <a href=\"https://github.com/Godoy0722/omp_csv_importexport/tree/stable-3_4_0/examples/users\" target=\"_blank\" rel=\"noopener noreferrer\">CSV examples for users</a>."
+
+msgid "plugins.importexport.csv.results.intro.monographs"
+msgstr "This is the result of importing <b>monographs</b>. Every row of your CSV files was processed: rows that succeeded were saved to the press, and any that failed are listed further down together with the reason they could not be imported."
+
+msgid "plugins.importexport.csv.results.intro.monographs.dryMode"
+msgstr "This is a <b>Data Validation</b> for <b>monographs</b> — nothing was saved to the press. The summary below is a preview of what a real import would do: it shows which rows would be created and which would fail, along with the reason for each failure. When you are happy with the result, disable <b>Data Validation</b> and import again to apply the changes."
+
+msgid "plugins.importexport.csv.duplicateDoi"
+msgstr "The DOI \"{$doi}\" already exists in this press."
+
+msgid "plugins.importexport.csv.invalidYear"
+msgstr "The year \"{$year}\" must have four digits (YYYY)."
+
+msgid "plugins.importexport.csv.chapterFieldWithoutChapterTitle"
+msgstr "{$field} has a value at position {$position}, but chapterTitle is empty at that position."
+
+msgid "plugins.importexport.csv.chapterFieldHasMorePositions"
+msgstr "{$field} has {$count} positions, but chapterTitle has {$expected}. In chapterContributors, \"#\" separates the chapters."
+
+msgid "plugins.importexport.csv.errorWhileSavingChapterFile"
+msgstr "The chapter file \"{$filename}\" could not be saved: {$message}."
+
+msgid "plugins.importexport.csv.invalidChapterFile"
+msgstr "Missing chapter file \"{$filename}\" for this submission."
+
+msgid "plugins.importexport.csv.invalidChapterContributor"
+msgstr "The chapter contributor \"{$contributor}\" does not match any author in the authors column."
+
+msgid "plugins.importexport.csv.standardize.help"
+msgstr "The import reads each column by its position, so a CSV with extra, missing or reordered columns puts values into the wrong fields. Upload a single monographs or users CSV here and choose its import type. Its columns are put in the order the import expects, missing columns are added empty and unknown columns are removed. The values in each row are not changed."
+
+msgid "plugins.importexport.csv.doiUrlFile.created"
+msgstr "DOI URL file created: {$filePath}. It lists {$count} DOI(s), each with the URL of the monograph it belongs to."
+
+msgid "plugins.importexport.csv.doiUrlFile.downloaded"
+msgstr "The DOI URL file {$fileName} was downloaded. It lists {$count} DOI(s), each with the URL of the monograph it belongs to."
+
+msgid "plugins.importexport.csv.doiUrlFile.none"
+msgstr "No DOI URL file was created, because none of the imported monographs has a DOI."
+
+msgid "plugins.importexport.csv.doiUrlFile.notWritable"
+msgstr "The DOI URL file could not be created, because the directory {$directory} is not writable."
+
+msgid "plugins.importexport.csv.doiUrlFile.dryMode"
+msgstr "A real import will create a DOI URL file in {$directory}. It will list {$count} DOI(s), each with the URL of the monograph it belongs to."
+
+msgid "plugins.importexport.csv.doiUrlFile.dryModeDownload"
+msgstr "A real import will also download a DOI URL file. It will list {$count} DOI(s), each with the URL of the monograph it belongs to."
+
+msgid "plugins.importexport.csv.doiUrlFile.dryModeNone"
+msgstr "A real import will not create a DOI URL file, because none of the monographs that would be imported has a DOI."
+
+msgid "plugins.importexport.csv.fileValuesCountMismatch"
+msgstr "{$filesField} has {$fileCount} files, but {$field} has {$valueCount} values. Give one value per file, separated by \";\"."
+
+msgid "plugins.importexport.csv.emptyListPosition"
+msgstr "{$field} is empty at position {$position}."
+
+msgid "plugins.importexport.csv.seriesPathMismatch"
+msgstr "The seriesPath \"{$seriesPath}\" is not the series of this monograph, \"{$monographSeriesPath}\". A row that adds a language cannot move the monograph to another series."
+
+msgid "plugins.importexport.csv.seriesFieldWithoutSeries"
+msgstr "{$field} has a value, but the monograph has no series. Fill in seriesTitle or seriesPath."
+
+msgid "plugins.importexport.csv.invalidSeriesCoverImage"
+msgstr "The series cover image \"{$filename}\" is not a JPG, PNG or GIF image."
+
+msgid "plugins.importexport.csv.errorWhileSavingSeriesCoverImage"
+msgstr "The series cover image \"{$filename}\" could not be saved."
+
+msgid "plugins.importexport.csv.volumeEditorsWithoutEditedVolume"
+msgstr "volumeEditors has a value, but the monograph is not an edited volume. Set isEditedVolume to 1."
+
+msgid "plugins.importexport.csv.invalidVolumeEditor"
+msgstr "The volume editor \"{$editor}\" does not match any author in the authors column."
+
+msgid "plugins.importexport.csv.invalidSourceDir"
+msgstr "The source directory is invalid or does not exist."
+
+msgid "plugins.importexport.csv.filePathEscapesSourceDir"
+msgstr "File path \"{$filename}\" escapes the source directory. Filenames must not contain path traversal sequences."
+
+msgid "plugins.importexport.csv.rowDoesntContainAllFields"
+msgstr "This row has {$count} fields. {$expected} fields are required."
+
+msgid "plugins.importexport.csv.rowContainsTooManyFields"
+msgstr "This row has {$count} fields. Only {$expected} fields are allowed."
+
+msgid "plugins.importexport.csv.verifyRequiredFieldsForThisRow"
+msgstr "The following required fields are empty: {$fields}."
+
+msgid "plugins.importexport.csv.invalidCoverImage"
+msgstr "Cover image \"{$filename}\" is missing or cannot be read."
+
+msgid "plugins.importexport.csv.invalidFileExtension"
+msgstr "Cover image \"{$filename}\" has the extension \"{$extension}\". Allowed extensions: gif, jpg, png, webp."
+
+msgid "plugins.importexport.csv.invalidSubmissionStatus"
+msgstr "Unknown submission status. Use published, queued, or scheduled. Leave the cell empty to publish the submission."
+
+msgid "plugins.importexport.csv.invalidSubmissionFile"
+msgstr "Missing submission file \"{$filename}\" for this submission."
+
+msgid "plugins.importexport.csv.unknownContext"
+msgstr "Unknown {$context} with path \"{$contextPath}\"."
+
+msgid "plugins.importexport.csv.unknownLocale"
+msgstr "Unknown locale or locale not supported by this {$context}: \"{$locale}\". Supported locales: {$supportedLocales}"
+
+msgid "plugins.importexport.csv.noGenre"
+msgstr "There is no {$genreName} genre."
+
+msgid "plugins.importexport.csv.noAuthorGroup"
+msgstr "There is no default author group in the {$context} {$contextPath}."
+
+msgid "plugins.importexport.csv.roleDoesntExist"
+msgstr "Role \"{$role}\" does not match a user group in this {$context}'s primary locale."
+
+msgid "plugins.importexport.csv.versionRequiredWhenIdentifierProvided"
+msgstr "Version is required when versionIdentifier is provided."
+
+msgid "plugins.importexport.csv.versionMustBePositiveInteger"
+msgstr "Version must be a positive integer greater than 0."
+
+msgid "plugins.importexport.csv.duplicatePublicationVersionLocaleFound"
+msgstr "A row with identifier \"{$identifier}\", version \"{$version}\", and locale \"{$locale}\" already exists in this import. Please check the row's version and locale combination."
+
+msgid "plugins.importexport.csv.invalidReferencesFile"
+msgstr "Invalid references file: \"{$filename}\". Please verify the file exists and is readable."
+
+msgid "plugins.importexport.csv.invalidReferencesFileExtension"
+msgstr "References file must have a .txt extension."
+
+msgid "plugins.importexport.csv.invalidOrcidFormat"
+msgstr "Invalid ORCID format: \"{$orcid}\". Accepted formats: URL (https://orcid.org/0000-0000-0000-0000), dashed (0000-0000-0000-0000), or numeric (0000000000000000)."
+
+msgid "plugins.importexport.csv.invalidFunderFormat"
+msgstr "Invalid funder format at position {$index}. Each funder must have at least a name."
+
+msgid "plugins.importexport.csv.fundingPluginNotEnabled"
+msgstr "The Funding plugin is not installed or not enabled for this {$context}. Please enable it before importing rows with funders data."
+
+msgid "plugins.importexport.csv.funderNotInCrossrefRegistry"
+msgstr "Funder \"{$funderName}\" at position {$index} is not from the Crossref Funder Registry. The funder identification must be a valid Crossref DOI (e.g., http://dx.doi.org/10.13039/...)."
+
+msgid "plugins.importexport.csv.funderMissingCrossrefId"
+msgstr "Funder \"{$funderName}\" at position {$index} is missing a Crossref Funder Registry identification. Please provide a valid Crossref DOI (e.g., http://dx.doi.org/10.13039/...)."
+
+msgid "plugins.importexport.csv.userAlreadyExistsWithUsername"
+msgstr "User already exists with username \"{$username}\"."
+
+msgid "plugins.importexport.csv.invalidAuthorEmail"
+msgstr "Invalid email \"{$email}\" for author {$authorIndex} (\"{$authorName}\") in the authors column. The third value of each author must be a valid email, or empty to use the {$context} contact email."
+
+msgid "plugins.importexport.csv.errorWhileCreatingPublication"
+msgstr "The publication could not be created for this row."
+
+msgid "plugins.importexport.csv.invalidSubmissionViews"
+msgstr "The {$fieldName} field must be empty or a non-negative integer."
+
+msgid "plugins.importexport.csv.encodingUnreadableFile"
+msgstr "Could not read the CSV file for encoding validation: \"{$filePath}\"."
+
+msgid "plugins.importexport.csv.encodingUndetectable"
+msgstr "The CSV file \"{$filePath}\" is not valid UTF-8 and its character encoding could not be determined. Save the file as UTF-8 and try again."
+
+msgid "plugins.importexport.csv.encodingConversionFailed"
+msgstr "The CSV file \"{$filePath}\" could not be converted from {$sourceEncoding} to UTF-8."
+
+msgid "plugins.importexport.csv.fileConvertedToUtf8"
+msgstr "Converted CSV file \"{$filePath}\" from {$sourceEncoding} to UTF-8."
+
+msgid "plugins.importexport.csv.fileUtf8BomRemoved"
+msgstr "Removed UTF-8 byte-order mark from CSV file \"{$filePath}\"."
+
+msgid "plugins.importexport.csv.couldNotOpenFile"
+msgstr "Could not read file: \"{$filePath}\". Error: \"{$errorMessage}\"."
+
+msgid "plugins.importexport.csv.dryModeFileHeader"
+msgstr "=== {$filename} ==="
+
+msgid "plugins.importexport.csv.dryModeTableHeader"
+msgstr "ROW  | STATUS | ERROR"
+
+msgid "plugins.importexport.csv.dryModeFailedRow"
+msgstr "{$row}  | FAILED | {$reason}"
+
+msgid "plugins.importexport.csv.dryModeFileSummary"
+msgstr "Result: {$passed} passed, {$failed} failed ({$total} total)"
+
+msgid "plugins.importexport.csv.dryModeGrandTotal"
+msgstr "--- Data Validation complete: {$files} files, {$passed} passed, {$failed} failed ---"
+
+msgid "plugins.importexport.csv.zipCorruptArchive"
+msgstr "Cannot open ZIP archive: \"{$path}\"."
+
+msgid "plugins.importexport.csv.zipExtensionMissing"
+msgstr "ZIP import requires the PHP zip extension (ZipArchive). Ask your server administrator to install and enable php-zip."
+
+msgid "plugins.importexport.csv.zipBombDetected"
+msgstr "ZIP archive rejected: uncompressed size ({$actual}) exceeds the allowed limit ({$limit})."
+
+msgid "plugins.importexport.csv.zipPathTraversal"
+msgstr "ZIP archive rejected: entry \"{$entry}\" contains a path traversal sequence."
+
+msgid "plugins.importexport.csv.zipInvalidLayout"
+msgstr "ZIP archive rejected: expected CSV file(s) at the top level of the archive, or inside a single top-level folder (not nested deeper and not in multiple folders)."
+
+msgid "plugins.importexport.csv.form.submitButton"
+msgstr "Import"
+
+msgid "plugins.importexport.csv.form.importing"
+msgstr "Processing"
+
+msgid "plugins.importexport.csv.form.imported"
+msgstr "Completed"
+
+msgid "plugins.importexport.csv.form.importFile"
+msgstr "Import File"
+
+msgid "plugins.importexport.csv.form.importFile.description"
+msgstr "Upload a ZIP file containing CSV files and assets (cover images, galley files), or a single CSV file directly."
+
+msgid "plugins.importexport.csv.form.importType"
+msgstr "Import Type"
+
+msgid "plugins.importexport.csv.form.importType.users"
+msgstr "Users"
+
+msgid "plugins.importexport.csv.form.dryMode"
+msgstr "Data Validation"
+
+msgid "plugins.importexport.csv.form.dryMode.description"
+msgstr "Validate all CSV data without writing to the database. Review results before running a real import."
+
+msgid "plugins.importexport.csv.form.dryMode.enable"
+msgstr "Enable Data Validation mode"
+
+msgid "plugins.importexport.csv.form.sendWelcomeEmail"
+msgstr "Welcome Email"
+
+msgid "plugins.importexport.csv.form.sendWelcomeEmail.enable"
+msgstr "Send welcome email to imported users"
+
+msgid "plugins.importexport.csv.uploadFailed"
+msgstr "File upload failed."
+
+msgid "plugins.importexport.csv.invalidImportType"
+msgstr "Invalid import type: \"{$importType}\"."
+
+msgid "plugins.importexport.csv.zipExtractionFailed"
+msgstr "Failed to extract ZIP file: {$reason}"
+
+msgid "plugins.importexport.csv.results.dryModeTitle"
+msgstr "Data Validation Results"
+
+msgid "plugins.importexport.csv.results.importCompleteTitle"
+msgstr "Import Complete"
+
+msgid "plugins.importexport.csv.results.importType"
+msgstr "Import Type"
+
+msgid "plugins.importexport.csv.results.filesProcessed"
+msgstr "Files Processed"
+
+msgid "plugins.importexport.csv.results.totalRows"
+msgstr "Total Rows"
+
+msgid "plugins.importexport.csv.results.successfulRows"
+msgstr "Successful Rows"
+
+msgid "plugins.importexport.csv.results.failedRows"
+msgstr "Failed Rows"
+
+msgid "plugins.importexport.csv.results.row"
+msgstr "Row"
+
+msgid "plugins.importexport.csv.results.failed"
+msgstr "Failed"
+
+msgid "plugins.importexport.csv.results.fileSummary"
+msgstr "Result: {$passed} passed, {$created} created, {$updated} updated, {$failed} failed ({$total} total)"
+
+msgid "plugins.importexport.csv.results.invalidFiles"
+msgstr "Download invalid rows"
+
+msgid "plugins.importexport.csv.results.intro.users"
+msgstr "This is the result of importing <b>users</b>. Every row of your CSV files was processed: new emails created accounts (with password and roles); existing emails updated profile data only — password and roles were not changed. Failed rows are listed below with the reason they could not be imported."
+
+msgid "plugins.importexport.csv.results.intro.users.dryMode"
+msgstr "This is a <b>Data Validation</b> for <b>users</b> — no accounts were created or updated. The summary below is a preview of what a real import would do: which rows would be created, which would update existing users, and which would fail. When you are happy with the result, disable <b>Data Validation</b> and import again to apply the changes."
+
+msgid "plugins.importexport.csv.results.legend"
+msgstr "The counters below show the totals for this run, followed by a per-file breakdown. Each failed row is listed with its row number and the reason it failed, so you can fix it in the CSV and import again."
+
+msgid "plugins.importexport.csv.results.invalidFilesHint"
+msgstr "For every CSV that had failed rows, a downloadable copy named <b>invalid_&lt;your-file&gt;.csv</b> is generated containing only those failed rows. Click the file name shown below each error table to download it, fix the rows, and import again."
+
+msgid "plugins.importexport.csv.results.noCsvFilesFound"
+msgstr "No CSV files were found in the uploaded package. Upload a .csv file or a .zip that contains at least one .csv (often in a single subfolder). If you uploaded a large ZIP, wait for extraction to finish and check that it is under the size limit."
+
+msgid "plugins.importexport.csv.ExecutedInNSeconds"
+msgstr "Executed in: {$seconds} seconds.\n"
+
+msgid "plugins.importexport.csv.results.createdRows"
+msgstr "Created"
+
+msgid "plugins.importexport.csv.results.updatedRows"
+msgstr "Updated"
+
+msgid "plugins.importexport.csv.results.updatedUsersSection"
+msgstr "UPDATED USERS"
+
+msgid "plugins.importexport.csv.results.updatedUsersExplanation"
+msgstr "Users marked as updated were found by email. Profile data (name, affiliation, country, email, ORCID) was updated. Username, password (tempPassword), and roles were left unchanged — only new users receive those assignments."
+
+msgid "plugins.importexport.csv.contextPathMismatch"
+msgstr "The CSV row's {$contextColumn} \"{$csvContextPath}\" does not match the currently opened {$context} \"{$currentContextPath}\". Rows must belong to the same {$context}."
+
+msgid "plugins.importexport.csv.invalidDateFormat"
+msgstr "Invalid date format for {$fieldName}. Use YYYY-MM-DD (for example, 2024-01-15) or DD/MM/YYYY (for example, 15/01/2024)."
+
+msgid "plugins.importexport.csv.submissionFileProcessFinished"
+msgstr "Process for file \"{$filename}\" finished. {$processedRows} processed, {$failedRows} failed."
+
+msgid "plugins.importexport.csv.rowImportFailed"
+msgstr "Unexpected error while importing this row: {$message}"
+
+msgid "plugins.importexport.csv.invalidHtmlGalleyFirstFile"
+msgstr "The first file in htmlGalley must have an .html or .htm extension. Found: \"{$filename}\"."
+
+msgid "plugins.importexport.csv.invalidHtmlGalleyFile"
+msgstr "Missing HTML galley file \"{$filename}\" for this submission."
+
+msgid "plugins.importexport.csv.errorWhileSavingHtmlGalley"
+msgstr "An error occurred while saving the HTML galley file \"{$filename}\": {$message}."
+
+msgid "plugins.importexport.csv.errorWhileSavingHtmlDependentFile"
+msgstr "An error occurred while saving the HTML galley dependent file \"{$filename}\": {$message}."
+
+msgid "plugins.importexport.csv.invalidEmail"
+msgstr "Invalid email \"{$email}\"."
+
+msgid "plugins.importexport.csv.couldNotWriteFile"
+msgstr "Could not write to the file \"{$filename}\"."
+
+msgid "plugins.importexport.csv.invalidOrcidChecksum"
+msgstr "Invalid ORCID checksum for: \"{$orcid}\". Please verify the ORCID is correct."
+
+msgid "plugins.importexport.csv.tabs.standardize"
+msgstr "Standardize CSV"
+
+msgid "plugins.importexport.csv.standardize.help.title"
+msgstr "Standardize a CSV before importing it"
+
+msgid "plugins.importexport.csv.standardize.help.result"
+msgstr "When you click Standardize CSV, a standardized copy of your file downloads right away, and a table here shows which columns were added and removed. Your original file is not changed, so the values of any removed column are still there."
+
+msgid "plugins.importexport.csv.standardize.form.csvFile"
+msgstr "CSV File"
+
+msgid "plugins.importexport.csv.standardize.form.csvFile.description"
+msgstr "Upload a single CSV file. ZIP files are not accepted here."
+
+msgid "plugins.importexport.csv.standardize.form.submitButton"
+msgstr "Standardize CSV"
+
+msgid "plugins.importexport.csv.standardize.form.notCsv"
+msgstr "Upload a single CSV file. \"{$fileName}\" is not a CSV."
+
+msgid "plugins.importexport.csv.standardize.downloaded"
+msgstr "A standardized copy was downloaded as <b>{$fileName}</b>. Your original file was not changed."
+
+msgid "plugins.importexport.csv.standardize.alreadyMatchCopy"
+msgstr "The columns already matched, so the copy has the same columns as your file."
+
+msgid "plugins.importexport.csv.standardize.alreadyMatch"
+msgstr "Columns already match. Nothing to change."
+
+msgid "plugins.importexport.csv.standardize.reordered"
+msgstr "The columns were reordered to match the order in which the import reads them."
+
+msgid "plugins.importexport.csv.standardize.removed"
+msgstr "Removed ({$count})"
+
+msgid "plugins.importexport.csv.standardize.added"
+msgstr "Added ({$count})"
+
+msgid "plugins.importexport.csv.standardize.removedWithData"
+msgstr "Had values. They are kept only in your original file."
+
+msgid "plugins.importexport.csv.standardize.cli.removedWithData"
+msgstr "Had values. They are kept only in the backup."
+
+msgid "plugins.importexport.csv.standardize.cli.updated"
+msgstr "CSV updated."
+
+msgid "plugins.importexport.csv.standardize.cli.backupSavedAs"
+msgstr "Original saved as"
+
+msgid "plugins.importexport.csv.standardize.cli.nothingChanged"
+msgstr "Nothing was changed."
+
+msgid "plugins.importexport.csv.standardize.cli.usage"
+msgstr "Standardize CSV columns for the CSV Import plugin\n"
+"\n"
+"  Usage:\n"
+"    php {$scriptName} <{$importTypes}> <csvFile>\n"
+"\n"
+"    {$importTypes}\n"
+"        Which import the CSV is for.\n"
+"    csvFile\n"
+"        The CSV to standardize. The original is backed up first."
+
+msgid "plugins.importexport.csv.standardize.error.unreadable.title"
+msgstr "Couldn't open the CSV"
+
+msgid "plugins.importexport.csv.standardize.error.unreadable"
+msgstr "{$file} doesn't exist or can't be read."
+
+msgid "plugins.importexport.csv.standardize.error.empty.title"
+msgstr "The CSV is empty"
+
+msgid "plugins.importexport.csv.standardize.error.empty"
+msgstr "The CSV has no header row, so there is nothing to standardize."
+
+msgid "plugins.importexport.csv.standardize.error.duplicateColumns.title"
+msgstr "The CSV has duplicate columns"
+
+msgid "plugins.importexport.csv.standardize.error.duplicateColumns"
+msgstr "These column names appear more than once in the header row: {$columns}. There is no way to tell which copy to keep."
+
+msgid "plugins.importexport.csv.standardize.error.duplicateColumns.hint"
+msgstr "Rename or remove the extra copies, then try again."
+
+msgid "plugins.importexport.csv.standardize.missingRequired.title"
+msgstr "Required columns were missing"
+
+msgid "plugins.importexport.csv.standardize.missingRequired"
+msgstr "The import needs these columns, and your file didn't have them, so they were added empty: {$columns}."
+
+msgid "plugins.importexport.csv.standardize.missingRequired.hint"
+msgstr "Fill them in on each row of the standardized copy before importing it. If your file has them, check that the right import type was selected."
+
+msgid "plugins.importexport.csv.standardize.error.misalignedRows.title"
+msgstr "Some rows don't line up with the header"
+
+msgid "plugins.importexport.csv.standardize.error.misalignedRows"
+msgstr "The header has {$columnCount} columns, but these lines have a different number of values: {$lines}."
+
+msgid "plugins.importexport.csv.standardize.error.misalignedRows.more"
+msgstr "{$lines} and {$count} more"
+
+msgid "plugins.importexport.csv.standardize.error.misalignedRows.hint"
+msgstr "This usually means a value containing a comma or a line break isn't wrapped in double quotes. Fix those lines, then try again."
+
+msgid "plugins.importexport.csv.standardize.error.notWritable.title"
+msgstr "Couldn't write the file"
+
+msgid "plugins.importexport.csv.standardize.error.notWritable"
+msgstr "Writing {$file} failed."
+
+msgid "plugins.importexport.csv.standardize.error.notWritable.hint"
+msgstr "Check that the folder is writable, then try again."

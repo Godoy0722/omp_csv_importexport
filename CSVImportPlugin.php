@@ -1,0 +1,579 @@
+<?php
+
+/**
+ * @file plugins/importexport/csv/CSVImportPlugin.php
+ *
+ * Copyright (c) 2026 Simon Fraser University
+ * Copyright (c) 2026 John Willinsky
+ * Distributed under the GNU GPL v3. For full terms see the file docs/COPYING.
+ *
+ * @class CSVImportPlugin
+ *
+ * @ingroup plugins_importexport_csv
+ *
+ * @brief CSV import plugin
+ */
+
+namespace APP\plugins\importexport\csv;
+
+use APP\core\Application;
+use APP\facades\Repo;
+use APP\plugins\importexport\csv\classes\commands\MonographCommand;
+use APP\plugins\importexport\csv\classes\commands\UserCommand;
+use APP\plugins\importexport\csv\classes\exceptions\CsvColumnsException;
+use APP\plugins\importexport\csv\classes\exceptions\ZipExtractionException;
+use APP\plugins\importexport\csv\classes\forms\CsvImportForm;
+use APP\plugins\importexport\csv\classes\forms\CsvStandardizeForm;
+use APP\plugins\importexport\csv\classes\handlers\CsvColumnStandardizer;
+use APP\plugins\importexport\csv\classes\handlers\ZipExtractor;
+use APP\plugins\importexport\csv\classes\store\ImportResultStore;
+use APP\template\TemplateManager;
+use PKP\core\PKPApplication;
+use PKP\core\PKPRequest;
+use PKP\file\TemporaryFileManager;
+use PKP\plugins\ImportExportPlugin;
+use PKP\user\User;
+
+class CSVImportPlugin extends ImportExportPlugin
+{
+    /** @var string Command being used from CLI (supports "monographs" or "users") */
+    private string $command = '';
+
+    /** @var string Username for authentication */
+    private string $username = '';
+
+    /** @var User|null Authenticated user instance */
+    private ?User $user = null;
+
+    /** @var string Source directory for import */
+    private string $sourceDir = '';
+
+    /** @var bool Whether to send welcome email */
+    private bool $sendWelcomeEmail = false;
+
+    /** @var bool Whether the result was handled by an operation handler */
+    public bool $isResultManaged = false;
+
+    /** @var string JSON result string from operation handlers */
+    public string $result = '';
+
+    /** @copydoc Plugin::register() */
+    public function register($category, $path, $mainContextId = null): bool
+    {
+        if (!parent::register($category, $path, $mainContextId)) {
+            return false;
+        }
+
+        if (!Application::isUnderMaintenance() && $this->getEnabled()) {
+            $this->addLocaleData();
+        }
+
+        return true;
+    }
+
+    /**
+     * @copydoc Plugin::getDisplayName()
+     */
+    public function getDisplayName(): string
+    {
+        return __('plugins.importexport.csv.displayName');
+    }
+
+    /**
+     * @copydoc Plugin::getDescription()
+     */
+    public function getDescription(): string
+    {
+        return __('plugins.importexport.csv.description');
+    }
+
+    /**
+     * @copydoc Plugin::getName()
+     */
+    public function getName(): string
+    {
+        return 'CSVImportPlugin';
+    }
+
+    /**
+     * @copydoc PKPImportExportPlugin::usage
+     */
+    public function usage($scriptName): void
+    {
+        echo __('plugins.importexport.csv.cliUsage', [
+            'scriptName' => $scriptName,
+            'pluginName' => $this->getName()
+        ]) . "\n\n";
+        echo __('plugins.importexport.csv.cliUsage.examples', [
+            'scriptName' => $scriptName,
+            'pluginName' => $this->getName()
+        ]) . "\n\n";
+    }
+
+    /**
+     * @copydoc ImportExportPlugin::display()
+     */
+    public function display($args, $request)
+    {
+        parent::display($args, $request);
+
+        $op = array_shift($args) ?? '';
+
+        switch ($op) {
+            case 'index':
+            case '':
+                $this->displayImportForm($request);
+                break;
+            case 'import':
+                $this->handleImport($request);
+                break;
+            case 'standardize':
+                $this->handleStandardize($request);
+                break;
+            case 'downloadInvalidCsv':
+                $this->handleDownloadInvalidCsv($request);
+                break;
+            case 'cleanup':
+                $this->handleCleanup($request);
+                break;
+            default:
+                $request->getDispatcher()->handle404();
+        }
+
+        if ($this->isResultManaged) {
+            if ($this->result !== '') {
+                header('Content-Type: application/json');
+                return $this->result;
+            }
+
+            return false;
+        }
+    }
+
+    private function displayImportForm(PKPRequest $request): void
+    {
+        $templateMgr = TemplateManager::getManager($request);
+
+        $context = $request->getContext();
+        $uploadUrl = $request->getDispatcher()->url($request, PKPApplication::ROUTE_API, $context->getPath(), 'temporaryFiles');
+        $form = new CsvImportForm(
+            $request->getDispatcher()->url($request, PKPApplication::ROUTE_PAGE, null, 'management', 'importexport', ['plugin', $this->getName(), 'import']),
+            $uploadUrl
+        );
+        $standardizeForm = new CsvStandardizeForm(
+            $request->getDispatcher()->url($request, PKPApplication::ROUTE_PAGE, null, 'management', 'importexport', ['plugin', $this->getName(), 'standardize']),
+            $uploadUrl
+        );
+
+        $templateMgr->setState(['components' => [
+            FORM_CSV_IMPORT => $form->getConfig(),
+            FORM_CSV_STANDARDIZE => $standardizeForm->getConfig(),
+        ]]);
+        $templateMgr->assign('pageComponent', 'ImportExportPage');
+
+        $downloadBaseUrl = $request->getDispatcher()->url(
+            $request,
+            PKPApplication::ROUTE_PAGE,
+            null,
+            'management',
+            'importexport',
+            ['plugin', $this->getName(), 'downloadInvalidCsv']
+        );
+        $cleanupUrl = $request->getDispatcher()->url(
+            $request,
+            PKPApplication::ROUTE_PAGE,
+            null,
+            'management',
+            'importexport',
+            ['plugin', $this->getName(), 'cleanup']
+        );
+
+        $pluginUrl = $request->getBaseUrl() . '/' . $this->getPluginPath();
+        $templateMgr->addJavaScript('csvImportResults', $pluginUrl . '/scripts/csvImportResults.js', [
+            'contexts' => ['backend'],
+            'priority' => TemplateManager::STYLE_SEQUENCE_LAST,
+        ]);
+        $templateMgr->addJavaScript('csvStandardizeResults', $pluginUrl . '/scripts/csvStandardizeResults.js', [
+            'contexts' => ['backend'],
+            'priority' => TemplateManager::STYLE_SEQUENCE_LAST,
+        ]);
+
+        $templateMgr->assign('csvImportPluginConfig', json_encode([
+            'formId' => FORM_CSV_IMPORT,
+            'downloadBaseUrl' => $downloadBaseUrl,
+            'cleanupUrl' => $cleanupUrl,
+            'labels' => [
+                'dryModeTitle' => __('plugins.importexport.csv.results.dryModeTitle'),
+                'importCompleteTitle' => __('plugins.importexport.csv.results.importCompleteTitle'),
+                'importType' => __('plugins.importexport.csv.results.importType'),
+                'filesProcessed' => __('plugins.importexport.csv.results.filesProcessed'),
+                'totalRows' => __('plugins.importexport.csv.results.totalRows'),
+                'successfulRows' => __('plugins.importexport.csv.results.successfulRows'),
+                'createdRows' => __('plugins.importexport.csv.results.createdRows'),
+                'updatedRows' => __('plugins.importexport.csv.results.updatedRows'),
+                'failedRows' => __('plugins.importexport.csv.results.failedRows'),
+                'updatedUsersSection' => __('plugins.importexport.csv.results.updatedUsersSection'),
+                'updatedUsersExplanation' => __('plugins.importexport.csv.results.updatedUsersExplanation'),
+                'invalidFiles' => __('plugins.importexport.csv.results.invalidFiles'),
+                'introMonographs' => __('plugins.importexport.csv.results.intro.monographs'),
+                'introMonographsDryMode' => __('plugins.importexport.csv.results.intro.monographs.dryMode'),
+                'introUsers' => __('plugins.importexport.csv.results.intro.users'),
+                'introUsersDryMode' => __('plugins.importexport.csv.results.intro.users.dryMode'),
+                'legend' => __('plugins.importexport.csv.results.legend'),
+                'invalidFilesHint' => __('plugins.importexport.csv.results.invalidFilesHint'),
+                'importing' => __('plugins.importexport.csv.form.importing'),
+                'imported' => __('plugins.importexport.csv.form.imported'),
+                'uploadFailed' => __('plugins.importexport.csv.uploadFailed'),
+                'close' => __('common.close'),
+                'row' => __('plugins.importexport.csv.results.row'),
+                'status' => __('common.status'),
+                'error' => __('common.error'),
+                'failed' => __('plugins.importexport.csv.results.failed'),
+                'fileSummary' => __('plugins.importexport.csv.results.fileSummary'),
+            ],
+        ]));
+
+        $templateMgr->assign('csvStandardizeConfig', json_encode([
+            'formId' => FORM_CSV_STANDARDIZE,
+            'labels' => [
+                'downloaded' => __('plugins.importexport.csv.standardize.downloaded'),
+                'alreadyMatch' => __('plugins.importexport.csv.standardize.alreadyMatchCopy'),
+                'importType' => __('plugins.importexport.csv.results.importType'),
+                'reordered' => __('plugins.importexport.csv.standardize.reordered'),
+                'removed' => __('plugins.importexport.csv.standardize.removed'),
+                'added' => __('plugins.importexport.csv.standardize.added'),
+                'none' => __('common.none'),
+                'removedWithData' => __('plugins.importexport.csv.standardize.removedWithData'),
+                'missingRequiredTitle' => __('plugins.importexport.csv.standardize.missingRequired.title'),
+                'missingRequired' => __('plugins.importexport.csv.standardize.missingRequired'),
+                'missingRequiredHint' => __('plugins.importexport.csv.standardize.missingRequired.hint'),
+            ],
+        ]));
+
+        $templateMgr->display($this->getTemplateResource('settingsForm.tpl'));
+    }
+
+    /**
+     * Read the temporary file id from the upload field, which may arrive as an array, an object,
+     * a number or a JSON string, or from the plain temporaryFileId field.
+     */
+    private function resolveTemporaryFileId(PKPRequest $request, string $fieldName = 'importFile'): ?int
+    {
+        $importFile = $request->getUserVar($fieldName);
+
+        if (is_array($importFile) && !empty($importFile['temporaryFileId'])) {
+            return (int) $importFile['temporaryFileId'];
+        }
+
+        if (is_object($importFile) && isset($importFile->temporaryFileId)) {
+            return (int) $importFile->temporaryFileId;
+        }
+
+        if (is_numeric($importFile)) {
+            return (int) $importFile;
+        }
+
+        if (is_string($importFile) && $importFile !== '') {
+            $decoded = json_decode($importFile, true);
+            if (is_array($decoded) && !empty($decoded['temporaryFileId'])) {
+                return (int) $decoded['temporaryFileId'];
+            }
+        }
+
+        $temporaryFileId = $request->getUserVar('temporaryFileId');
+
+        return $temporaryFileId ? (int) $temporaryFileId : null;
+    }
+
+    /** The page posts an enabled checkbox as a list, a disabled one as an empty value or the text "false". */
+    private function getCheckboxValue(PKPRequest $request, string $name): bool
+    {
+        $value = $request->getUserVar($name);
+
+        return is_array($value) ? $value !== [] : filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /** Build the JSON body; display() returns it through the page handler. */
+    private function sendJsonResponse(array $data, int $statusCode = 200): void
+    {
+        http_response_code($statusCode);
+        try {
+            $this->result = json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            error_log('CSV import: failed to encode JSON response: ' . $e->getMessage());
+            $this->result = json_encode(
+                ['errorMessage' => __('plugins.importexport.csv.uploadFailed')],
+                JSON_THROW_ON_ERROR
+            );
+            http_response_code(500);
+        }
+        $this->isResultManaged = true;
+    }
+
+    private function handleImport(PKPRequest $request): void
+    {
+        $user = $request->getUser();
+        $importType = $request->getUserVar('importType');
+        $dryMode = $this->getCheckboxValue($request, 'dryMode');
+        $sendWelcomeEmail = $this->getCheckboxValue($request, 'sendWelcomeEmail');
+
+        if (!in_array($importType, ['monographs', 'users'])) {
+            $this->sendJsonResponse(['errorMessage' => __('plugins.importexport.csv.invalidImportType', ['importType' => $importType])], 400);
+            return;
+        }
+
+        $temporaryFileId = $this->resolveTemporaryFileId($request);
+        $temporaryFileManager = new TemporaryFileManager();
+        $temporaryFile = $temporaryFileId
+            ? $temporaryFileManager->getFile($temporaryFileId, $user->getId())
+            : null;
+
+        if (!$temporaryFile) {
+            $this->sendJsonResponse(['errorMessage' => __('plugins.importexport.csv.uploadFailed')], 400);
+            return;
+        }
+
+        try {
+            set_time_limit(1200);
+
+            $filePath = $temporaryFile->getFilePath();
+            $originalFileName = $temporaryFile->getOriginalFileName();
+
+            if (ZipExtractor::isZipArchive($filePath, $originalFileName)) {
+                $extractor = new ZipExtractor();
+                $extractDir = $extractor->extract($filePath);
+                $sourceDir = ZipExtractor::resolveSourceDir($extractDir);
+            } else {
+                $sourceDir = sys_get_temp_dir() . '/csv_import_' . bin2hex(random_bytes(16));
+                mkdir($sourceDir, 0700, true);
+                copy($filePath, $sourceDir . '/' . basename($originalFileName));
+            }
+
+            $context = $request->getContext();
+            $currentPressPath = $context?->getPath();
+
+            ob_start();
+            $result = match ($importType) {
+                'monographs' => (new MonographCommand($sourceDir, $user, $dryMode, $currentPressPath))->run(),
+                'users' => (new UserCommand($sourceDir, $user, $sendWelcomeEmail, $dryMode, $currentPressPath))->run(),
+            };
+            ob_end_clean();
+
+            $uuid = bin2hex(random_bytes(16));
+            $store = $this->getResultStore();
+
+            $invalidFiles = array_values(array_filter(array_column($result['perFile'], 'invalidFile')));
+
+            $store->save($uuid, [
+                'status' => $result['failedRows'] > 0 ? 'partial' : 'success',
+                'importType' => $importType,
+                'rowsProcessed' => $result['totalRows'],
+                'rowsFailed' => $result['failedRows'],
+                'perFileResults' => $invalidFiles,
+                'sourceDir' => $sourceDir,
+            ]);
+
+            $this->sendJsonResponse([
+                'uuid' => $uuid,
+                'resultImportType' => $importType,
+                'resultDryMode' => $dryMode,
+                'resultFilesProcessed' => $result['filesProcessed'],
+                'resultTotalRows' => $result['totalRows'],
+                'resultSuccessfulRows' => $result['successfulRows'],
+                'resultCreatedRows' => $result['createdRows'] ?? $result['successfulRows'],
+                'resultUpdatedRows' => $result['updatedRows'] ?? 0,
+                'resultFailedRows' => $result['failedRows'],
+                'resultInvalidFiles' => $invalidFiles,
+                'resultPerFile' => $result['perFile'],
+                'resultDoiUrlMessage' => $importType === 'monographs' ? $this->doiUrlFileMessage($result, $dryMode) : null,
+                'resultDoiUrlFile' => empty($result['doiUrlFile']) ? null : [
+                    'name' => $result['doiUrlFile'],
+                    'content' => file_get_contents($sourceDir . '/' . $result['doiUrlFile']),
+                ],
+                'resultWarning' => $result['filesProcessed'] === 0
+                    ? __('plugins.importexport.csv.results.noCsvFilesFound')
+                    : null,
+            ]);
+        } catch (ZipExtractionException $e) {
+            $this->sendJsonResponse(['errorMessage' => __('plugins.importexport.csv.zipExtractionFailed', ['reason' => $e->getMessage()])], 400);
+        }
+    }
+
+    /**
+     * Sends the standardized CSV base64-encoded, so a file in any encoding reaches the browser byte for byte.
+     */
+    private function handleStandardize(PKPRequest $request): void
+    {
+        $userId = $request->getUser()->getId();
+        $importType = $request->getUserVar('importType');
+
+        $standardizer = CsvColumnStandardizer::byImportType()[$importType] ?? null;
+        if (!$standardizer) {
+            $this->sendJsonResponse(['errorMessage' => __('plugins.importexport.csv.invalidImportType', ['importType' => $importType])], 400);
+            return;
+        }
+        $temporaryFileId = $this->resolveTemporaryFileId($request, 'csvFile');
+        $temporaryFileManager = new TemporaryFileManager();
+        $temporaryFile = $temporaryFileId ? $temporaryFileManager->getFile($temporaryFileId, $userId) : null;
+
+        if (!$temporaryFile) {
+            $this->sendJsonResponse(['errorMessage' => __('plugins.importexport.csv.uploadFailed')], 400);
+            return;
+        }
+
+        $fileName = $temporaryFile->getOriginalFileName();
+        if (strtolower(pathinfo($fileName, PATHINFO_EXTENSION)) !== 'csv') {
+            $temporaryFileManager->deleteById($temporaryFileId, $userId);
+            $this->sendJsonResponse(['errorMessage' => __('plugins.importexport.csv.standardize.form.notCsv', ['fileName' => $fileName])], 400);
+            return;
+        }
+
+        $outputPath = tempnam(sys_get_temp_dir(), 'csv_standardize_');
+        try {
+            $standardization = $standardizer->standardize($temporaryFile->getFilePath(), $outputPath);
+            $response = $standardization + [
+                'importTypeLabel' => __('plugins.importexport.csv.form.importType.' . $importType),
+                'fileName' => pathinfo($fileName, PATHINFO_FILENAME) . '_standardized.csv',
+                'csv' => base64_encode(file_get_contents($outputPath)),
+            ];
+        } catch (CsvColumnsException $e) {
+            $response = ['error' => ['title' => $e->title, 'message' => $e->getMessage(), 'hint' => $e->hint]];
+        } finally {
+            unlink($outputPath);
+        }
+
+        $this->sendJsonResponse($response);
+    }
+
+    private function doiUrlFileMessage(array $result, bool $dryMode): string
+    {
+        $count = $result['doiUrlCount'];
+
+        return match (true) {
+            $dryMode && $count > 0 => __('plugins.importexport.csv.doiUrlFile.dryModeDownload', ['count' => $count]),
+            $dryMode => __('plugins.importexport.csv.doiUrlFile.dryModeNone'),
+            !empty($result['doiUrlFile']) => __('plugins.importexport.csv.doiUrlFile.downloaded', ['fileName' => $result['doiUrlFile'], 'count' => $count]),
+            default => __('plugins.importexport.csv.doiUrlFile.none'),
+        };
+    }
+
+    private function getResultStore(): ImportResultStore
+    {
+        return new ImportResultStore(sys_get_temp_dir() . '/csv_import_results');
+    }
+
+    private function handleDownloadInvalidCsv(PKPRequest $request): void
+    {
+        $uuid = $request->getUserVar('uuid');
+        $filename = basename($request->getUserVar('filename') ?? '');
+
+        if (empty($filename) || empty($uuid)) {
+            $request->getDispatcher()->handle404();
+        }
+
+        $store = $this->getResultStore();
+        $result = $store->get($uuid);
+
+        if ($result === null) {
+            $request->getDispatcher()->handle404();
+        }
+
+        if (!in_array($filename, $result['perFileResults'])) {
+            $request->getDispatcher()->handle404();
+        }
+
+        $filePath = realpath($result['sourceDir'] . '/' . $filename);
+
+        if (!$filePath || !str_starts_with($filePath, realpath(sys_get_temp_dir()) . '/')) {
+            $request->getDispatcher()->handle404();
+        }
+
+        header('Content-Type: text/csv');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        readfile($filePath);
+        $this->isResultManaged = true;
+    }
+
+    private function handleCleanup(PKPRequest $request): void
+    {
+        $uuid = $request->getUserVar('uuid');
+        if (empty($uuid)) {
+            $this->sendJsonResponse(['cleaned' => false], 400);
+            return;
+        }
+
+        $store = $this->getResultStore();
+        $result = $store->get($uuid);
+
+        if ($result !== null) {
+            $sourceDir = $result['sourceDir'];
+            if (is_dir($sourceDir) && str_starts_with(realpath($sourceDir), realpath(sys_get_temp_dir()) . '/')) {
+                ZipExtractor::deleteDirectory($sourceDir);
+            }
+
+            $store->delete($uuid);
+        }
+
+        $this->sendJsonResponse(['cleaned' => true]);
+    }
+
+    /**
+     * @see PKPImportExportPlugin::executeCLI()
+     */
+    public function executeCLI($scriptName, &$args): void
+    {
+        $startTime = microtime(true);
+
+        $key = array_search('--sendWelcomeEmail', $args);
+        if ($key !== false) {
+            $this->sendWelcomeEmail = true;
+            unset($args[$key]);
+            $args = array_values($args);
+        }
+
+        $dryMode = false;
+        $key = array_search('--dry-mode', $args);
+        if ($key !== false) {
+            $dryMode = true;
+            unset($args[$key]);
+            $args = array_values($args);
+        }
+
+        $this->command = array_shift($args) ?? '';
+        $this->username = array_shift($args) ?? '';
+        $this->sourceDir = array_shift($args) ?? '';
+
+        if (!in_array($this->command, ['monographs', 'users']) || !$this->sourceDir || !$this->username) {
+            $this->usage($scriptName);
+            exit(1);
+        }
+
+        if (!is_dir($this->sourceDir)) {
+            echo __('plugins.importexport.csv.unknownSourceDir', ['sourceDir' => $this->sourceDir]) . "\n";
+            exit(1);
+        }
+
+        $this->validateUser();
+
+        $result = match ($this->command) {
+            'monographs' => (new MonographCommand($this->sourceDir, $this->user, $dryMode))->run(),
+            'users' => (new UserCommand($this->sourceDir, $this->user, $this->sendWelcomeEmail, $dryMode))->run(),
+        };
+        $exitCode = $result['exitCode'];
+
+        $endTime = microtime(true);
+        $executionTime = $endTime - $startTime;
+        echo __('plugins.importexport.csv.ExecutedInNSeconds', ['seconds' => number_format($executionTime, 2)]);
+
+        exit($exitCode);
+    }
+
+    private function validateUser(): void
+    {
+        $this->user = Repo::user()->getByUsername($this->username);
+        if (!$this->user) {
+            echo __('plugins.importexport.csv.unknownUser', ['username' => $this->username]) . "\n";
+            exit(1);
+        }
+    }
+}

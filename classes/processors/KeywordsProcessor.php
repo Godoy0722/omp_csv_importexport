@@ -1,0 +1,56 @@
+<?php
+
+/**
+ * @file plugins/importexport/csv/classes/processors/KeywordsProcessor.php
+ *
+ * Copyright (c) 2026 Simon Fraser University
+ * Copyright (c) 2026 John Willinsky
+ * Distributed under the GNU GPL v3. For full terms see the file docs/COPYING.
+ *
+ * @class KeywordsProcessor
+ *
+ * @ingroup plugins_importexport_csv
+ *
+ * @brief Processes the keywords data into the database.
+ */
+
+namespace APP\plugins\importexport\csv\classes\processors;
+
+use APP\facades\Repo;
+use APP\publication\Publication;
+
+class KeywordsProcessor
+{
+    public static function process(object $data, Publication $publication, ?Publication $basePublication = null): void
+    {
+        $keywords = PublicationProcessor::mergeVocabulary('keywords', $data, $basePublication);
+        if (!$keywords) {
+            return;
+        }
+
+        Repo::publication()->edit($publication, ['keywords' => $keywords]);
+    }
+
+    /**
+     * Process keywords for multi-locale import (adds keywords in new locale)
+     */
+    public static function processMultiLocale(object $data, Publication $publication): void
+    {
+        if (empty($data->keywords)) {
+            return;
+        }
+
+        $newKeywords = array_filter(array_map('trim', explode(';', $data->keywords)), fn($keyword) => $keyword !== '');
+
+        if (empty($newKeywords)) {
+            return;
+        }
+
+        $existingKeywords = $publication->getData('keywords') ?? [];
+        $existingKeywords[$data->locale] = array_values($newKeywords);
+
+        Repo::publication()->edit($publication, ['keywords' => $existingKeywords]);
+        // edit() saves every vocabulary the object holds, so keep it current for the next multi-locale step.
+        $publication->setData('keywords', $existingKeywords);
+    }
+}
